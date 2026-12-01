@@ -1,17 +1,17 @@
 {
   "formatVersion": "1",
   "header": {
-    "description": "Maintain Praxedo: Konfiguration",
+    "description": "Praxedo Adapter - Configuration",
     "originalLanguage": "en",
     "abapLanguageVersion": "cloudDevelopment"
   },
   "serviceConfiguration": {
-    "serviceBinding": "ZCPRX_BCM_UI_O4",
-    "serviceName": "ZCPRX_BCM_UI_O4",
+    "serviceBinding": "ZCPRX_UI_CFG_O4",
+    "serviceName": "ZCPRX_UI_CFG_O4",
     "serviceVersion": "0001",
-    "rootEntitySet": "PraxedoKonfiguraAll",
-    "name": "Praxedo: Konfiguration",
-    "transportObject": "ZCPRX_BCM_CFGT",
+    "rootEntitySet": "ConfigAll",
+    "name": "Praxedo: Parameter",
+    "transportObject": "ZCPRX_CFG T",
     "configurationGroup": "",
     "skipRootEntity": true
   },
@@ -19,14 +19,13 @@
     "listReport": {},
     "objectPages": [
       {
-        "entitySet": "PraxedoKonfiguraAll",
-        "variantManagement": "control",
-        "showTransportSelectionStrip": true
+        "entitySet": "ConfigAll",
+        "variantManagement": "control"
       }
     ],
     "tableSettings": [
       {
-        "entitySet": "PraxedoKonfiguratio",
+        "entitySet": "Config",
         "tableType": "gridTable",
         "selectAll": true,
         "rowCountMode": "auto",

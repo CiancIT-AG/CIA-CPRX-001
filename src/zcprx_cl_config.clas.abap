@@ -56,6 +56,8 @@ CLASS zcprx_cl_config DEFINITION PUBLIC FINAL CREATE PUBLIC.
         retry_max_min        TYPE c LENGTH 30 VALUE 'RETRY_MAX_MIN',
         running_timeout_min  TYPE c LENGTH 30 VALUE 'RUNNING_TIMEOUT_MIN',
         fetch_overlap_min    TYPE c LENGTH 30 VALUE 'FETCH_OVERLAP_MIN',
+        fetch_initial_days   TYPE c LENGTH 30 VALUE 'FETCH_INITIAL_DAYS',
+        prx_search_days      TYPE c LENGTH 30 VALUE 'PRX_SEARCH_DAYS',
       END OF c_param.
 
     TYPES:
@@ -182,7 +184,9 @@ CLASS zcprx_cl_config IMPLEMENTATION.
       ( param = c_param-retry_base_min      value = `5` )
       ( param = c_param-retry_max_min       value = `60` )
       ( param = c_param-running_timeout_min value = `30` )
-      ( param = c_param-fetch_overlap_min   value = `5` ) ).
+      ( param = c_param-fetch_overlap_min   value = `5` )
+      ( param = c_param-fetch_initial_days  value = `30` )               " erster Abruf: so viele Tage zurück
+      ( param = c_param-prx_search_days     value = `7` ) ).             " Zeitfenster je searchEvents
   ENDMETHOD.
 
   METHOD get_int.

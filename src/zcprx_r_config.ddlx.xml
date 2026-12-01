@@ -4,8 +4,8 @@
   <asx:values>
    <DDLX>
     <METADATA>
-     <NAME>ZI_PRAXEDOKONFIGURATIO</NAME>
-     <DESCRIPTION>Metadata Extension for ZI_PraxedoKonfiguratio</DESCRIPTION>
+     <NAME>ZCPRX_R_CONFIG</NAME>
+     <DESCRIPTION>Metadata Extension for ZCPRX_R_Config</DESCRIPTION>
      <MASTER_LANGUAGE>EN</MASTER_LANGUAGE>
     </METADATA>
    </DDLX>

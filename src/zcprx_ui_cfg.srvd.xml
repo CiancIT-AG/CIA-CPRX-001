@@ -3,12 +3,12 @@
  <asx:abap xmlns:asx="http://www.sap.com/abapxml" version="1.0">
   <asx:values>
    <SRVD>
-    <NAME>ZCPRX_BCM_UI</NAME>
+    <NAME>ZCPRX_UI_CFG</NAME>
     <TYPE>SRVD/SRV</TYPE>
-    <DESCRIPTION>Maintain Praxedo: Konfiguration</DESCRIPTION>
+    <DESCRIPTION>Maintain Praxedo: Parameter</DESCRIPTION>
     <LANGUAGE>EN</LANGUAGE>
     <MASTER_LANGUAGE>EN</MASTER_LANGUAGE>
-    <SOURCE_URI>./zcprx_bcm_ui/source/main</SOURCE_URI>
+    <SOURCE_URI>./zcprx_ui_cfg/source/main</SOURCE_URI>
     <SOURCE_TYPE>ABAP_SOURCE</SOURCE_TYPE>
     <SOURCE_ORIGIN_DESCRIPTION>ABAP Development Tools</SOURCE_ORIGIN_DESCRIPTION>
     <SRVD_SOURCE_TYPE>S</SRVD_SOURCE_TYPE>

@@ -3,11 +3,12 @@
 {
 "FROM":
 [
+"I_LANGUAGE",
 "ZCPRXCFG"
 ],
 "ASSOCIATED":
 [
-"ZCPRX_BCM_I"
+"ZCPRX_R_CONFIG"
 ],
 "BASE":
 [],

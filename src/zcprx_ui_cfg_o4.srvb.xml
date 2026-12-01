@@ -4,30 +4,30 @@
   <asx:values>
    <SRVB>
     <METADATA>
-     <NAME>ZCPRX_BCM_UI_O4</NAME>
+     <NAME>ZCPRX_UI_CFG_O4</NAME>
      <TYPE>SRVB/SVB</TYPE>
-     <DESCRIPTION>Maintain Praxedo: Konfiguration</DESCRIPTION>
+     <DESCRIPTION>Maintain Praxedo: Parameter</DESCRIPTION>
      <LANGUAGE>EN</LANGUAGE>
      <MASTER_LANGUAGE>EN</MASTER_LANGUAGE>
      <ABAP_LANGU_VERSION>5</ABAP_LANGU_VERSION>
     </METADATA>
     <CONTENT>
      <BIND_TYPE_IMPL>
-      <NAME>ZCPRX_BCM_UI_O4</NAME>
+      <NAME>ZCPRX_UI_CFG_O4</NAME>
      </BIND_TYPE_IMPL>
      <BIND_TYPE>ODATA</BIND_TYPE>
      <BIND_TYPE_VERSION>V4</BIND_TYPE_VERSION>
      <SERVICES>
       <item>
-       <SERVICE_NAME>ZCPRX_BCM_UI_O4</SERVICE_NAME>
+       <SERVICE_NAME>ZCPRX_UI_CFG_O4</SERVICE_NAME>
        <SERVICE_CONTENT>
         <item>
          <SERVICE_VERSION>0001</SERVICE_VERSION>
          <RELEASE_STATE>NOT_RELEASED</RELEASE_STATE>
          <SRVD_REF>
-          <URI>/sap/bc/adt/ddic/srvd/sources/zcprx_bcm_ui</URI>
+          <URI>/sap/bc/adt/ddic/srvd/sources/zcprx_ui_cfg</URI>
           <TYPE>SRVD/SRV</TYPE>
-          <NAME>ZCPRX_BCM_UI</NAME>
+          <NAME>ZCPRX_UI_CFG</NAME>
          </SRVD_REF>
          <BIND_TYPE_DATA>
           <CONTENT>

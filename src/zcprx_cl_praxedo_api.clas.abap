@@ -50,6 +50,14 @@ CLASS zcprx_cl_praxedo_api DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING iv_path        TYPE string
       RETURNING VALUE(rv_path) TYPE string.
 
+    "! Diagnose: searchEvents mit einer Datumsart ohne Statusfilter (Konsole).
+    "! Liefert resultCode, Meldung und Anzahl gefundener Einsätze als Text.
+    METHODS probe_search
+      IMPORTING iv_date_name   TYPE string
+                iv_from        TYPE string
+                iv_to          TYPE string
+      RETURNING VALUE(rv_text) TYPE string.
+
     "! Diagnose: rohe SOAP-Antwort von getEvents (Konsole)
     METHODS get_event_raw
       IMPORTING iv_id         TYPE string
@@ -111,6 +119,16 @@ CLASS zcprx_cl_praxedo_api DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING VALUE(rt_result) TYPE zcprx_if_praxedo_api=>tt_id_result.
 
     METHODS event_options
+      RETURNING VALUE(rv_xml) TYPE string.
+
+    "! Anfrage für searchEvents (eine Datumsart, ein Zeitfenster, eine Seite)
+    METHODS search_body
+      IMPORTING iv_date_name  TYPE string
+                iv_from       TYPE string
+                iv_to         TYPE string
+                iv_status_xml TYPE string
+                iv_first      TYPE i
+                iv_size       TYPE i
       RETURNING VALUE(rv_xml) TYPE string.
 
     METHODS event_exists
@@ -276,7 +294,6 @@ CLASS zcprx_cl_praxedo_api IMPLEMENTATION.
   METHOD zcprx_if_praxedo_api~get_completed_orders.
     DATA lt_ids TYPE tt_string.
     DATA(lv_size)     = batch_size( ).
-    DATA(lv_until)    = zcprx_cl_mapper=>to_iso( utclong_current( ) ).
     DATA(lv_uuid_key) = zcprx_cl_config=>get( zcprx_cl_config=>c_param-prx_uuid_key ).
 
     " Status: abgeschlossen (Zeiten/Material) + Berichtsstatus (VALIDATED)
@@ -293,44 +310,92 @@ CLASS zcprx_cl_praxedo_api IMPLEMENTATION.
       zcprx_cx_error=>raise( iv_text = 'PRX_SEARCH_DATES nicht gepflegt' iv_permanent = abap_true ).
     ENDIF.
 
-    " Je Datumsart (z. B. Abschluss, Validierung) seitenweise suchen
-    LOOP AT lt_dates INTO DATA(lv_date_name).
-      DATA(lv_first) = 0.
-      DO.
-        DATA(lo_xml) = soap(
-          iv_manager   = c_manager-event
-          iv_operation = `searchEvents`
-          iv_namespace = c_ns_event
-          iv_body      = |<request><dateConstraints>| &&
-                         el( iv_name = `dateRange` iv_value = iv_since ) &&
-                         el( iv_name = `dateRange` iv_value = lv_until ) &&
-                         el( iv_name = `name`      iv_value = lv_date_name ) &&
-                         |</dateConstraints>{ lv_status_xml }</request>| &&
-                         |<batchSize>{ lv_size }</batchSize><firstResultIndex>{ lv_first }</firstResultIndex>| &&
-                         event_options( ) ).
-        DATA(lv_return) = check_return( io_xml = lo_xml iv_context = |Suche Einsätze ({ lv_date_name })| ).
-        DATA(lt_events) = lo_xml->children( iv_parent = lv_return iv_name = `entities` ).
+    " Zeitraum in Fenster von höchstens PRX_SEARCH_DAYS Tagen teilen
+    " (Praxedo lehnt zu große Datumsbereiche ab)
+    DATA(lv_days) = zcprx_cl_config=>get_int( iv_param = zcprx_cl_config=>c_param-prx_search_days iv_min = 1 ).
+    DATA(lv_end)  = utclong_current( ).
+    DATA(lv_from) = zcprx_cl_mapper=>from_iso( iv_since ).
+    IF lv_from IS INITIAL OR lv_from >= lv_end.
+      lv_from = utclong_add( val = lv_end days = -1 ).
+    ENDIF.
 
-        LOOP AT lt_events INTO DATA(lv_event).
-          DATA(ls_order) = map_event( io_xml = lo_xml iv_node = lv_event iv_uuid_key = lv_uuid_key ).
-          IF ls_order-id IS NOT INITIAL AND NOT line_exists( lt_ids[ table_line = ls_order-id ] ).
-            APPEND ls_order-id TO lt_ids.
-            APPEND ls_order TO rt_orders.
+    WHILE lv_from < lv_end.
+      DATA(lv_to) = utclong_add( val = lv_from days = lv_days ).
+      IF lv_to > lv_end.
+        lv_to = lv_end.
+      ENDIF.
+      DATA(lv_from_iso) = zcprx_cl_mapper=>to_iso( lv_from ).
+      DATA(lv_to_iso)   = zcprx_cl_mapper=>to_iso( lv_to ).
+
+      " Je Datumsart (z. B. Abschluss, Validierung) seitenweise suchen
+      LOOP AT lt_dates INTO DATA(lv_date_name).
+        DATA(lv_first) = 0.
+        DO.
+          DATA(lo_xml) = soap( iv_manager   = c_manager-event
+                               iv_operation = `searchEvents`
+                               iv_namespace = c_ns_event
+                               iv_body      = search_body( iv_date_name  = lv_date_name
+                                                           iv_from       = lv_from_iso
+                                                           iv_to         = lv_to_iso
+                                                           iv_status_xml = lv_status_xml
+                                                           iv_first      = lv_first
+                                                           iv_size       = lv_size ) ).
+          DATA(lv_return) = check_return( io_xml     = lo_xml
+                                          iv_context = |Suche Einsätze ({ lv_date_name } { lv_from_iso } – { lv_to_iso })| ).
+          DATA(lt_events) = lo_xml->children( iv_parent = lv_return iv_name = `entities` ).
+
+          LOOP AT lt_events INTO DATA(lv_event).
+            DATA(ls_order) = map_event( io_xml = lo_xml iv_node = lv_event iv_uuid_key = lv_uuid_key ).
+            IF ls_order-id IS NOT INITIAL AND NOT line_exists( lt_ids[ table_line = ls_order-id ] ).
+              APPEND ls_order-id TO lt_ids.
+              APPEND ls_order TO rt_orders.
+            ENDIF.
+          ENDLOOP.
+
+          IF lines( lt_events ) < lv_size.
+            EXIT.
           ENDIF.
-        ENDLOOP.
-
-        IF lines( lt_events ) < lv_size.
-          EXIT.
-        ENDIF.
-        lv_first += lv_size.
-      ENDDO.
-    ENDLOOP.
+          lv_first += lv_size.
+        ENDDO.
+      ENDLOOP.
+      lv_from = lv_to.
+    ENDWHILE.
 
     CHECK lt_ids IS NOT INITIAL.
     DATA(lt_times) = get_times( lt_ids ).
     LOOP AT rt_orders ASSIGNING FIELD-SYMBOL(<ls_order>).
       <ls_order>-times = VALUE #( lt_times[ event_id = <ls_order>-id ]-times OPTIONAL ).
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD search_body.
+    rv_xml = |<request><dateConstraints>| &&
+             el( iv_name = `dateRange` iv_value = iv_from ) &&
+             el( iv_name = `dateRange` iv_value = iv_to ) &&
+             el( iv_name = `name`      iv_value = iv_date_name ) &&
+             |</dateConstraints>{ iv_status_xml }</request>| &&
+             |<batchSize>{ iv_size }</batchSize><firstResultIndex>{ iv_first }</firstResultIndex>| &&
+             event_options( ).
+  ENDMETHOD.
+
+  METHOD probe_search.
+    TRY.
+        DATA(lo_xml) = soap( iv_manager   = c_manager-event
+                             iv_operation = `searchEvents`
+                             iv_namespace = c_ns_event
+                             iv_body      = search_body( iv_date_name  = iv_date_name
+                                                         iv_from       = iv_from
+                                                         iv_to         = iv_to
+                                                         iv_status_xml = ``
+                                                         iv_first      = 0
+                                                         iv_size       = 50 ) ).
+        DATA(lv_return) = lo_xml->find( `return` ).
+        rv_text = |resultCode { lo_xml->child_value( iv_parent = lv_return iv_path = `resultCode` ) } | &&
+                  |{ lo_xml->child_value( iv_parent = lv_return iv_path = `message` ) } | &&
+                  |({ lines( lo_xml->children( iv_parent = lv_return iv_name = `entities` ) ) } Einsätze)|.
+      CATCH zcprx_cx_error INTO DATA(lx_error).
+        rv_text = |FEHLER { lx_error->get_text( ) }|.
+    ENDTRY.
   ENDMETHOD.
 
   METHOD zcprx_if_praxedo_api~upsert_products.

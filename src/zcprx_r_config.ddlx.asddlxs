@@ -1,15 +1,15 @@
 @Metadata.layer: #CUSTOMER
 @UI: {
   headerInfo: {
-    typeName: 'Praxedo: Konfiguration', 
-    typeNamePlural: 'Praxedo: Konfiguration', 
+    typeName: 'Praxedo: Parameter', 
+    typeNamePlural: 'Praxedo: Parameter', 
     title: {
       type: #STANDARD, 
       value: 'Param'
     }
   }
 }
-annotate view ZI_PraxedoKonfiguratio with
+annotate view ZCPRX_R_Config with
 {
   @UI.identification: [ {
     position: 1 
@@ -18,10 +18,10 @@ annotate view ZI_PraxedoKonfiguratio with
     position: 1 
   } ]
   @UI.facet: [ {
-    id: 'PraxedoKonfiguratio', 
+    id: 'Config', 
     purpose: #STANDARD, 
     type: #IDENTIFICATION_REFERENCE, 
-    label: 'Praxedo: Konfiguration', 
+    label: 'Praxedo: Parameter', 
     position: 1 
   } ]
   Param;

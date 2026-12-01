@@ -49,15 +49,15 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
     " Uhrzeitabweichungen. store() ist idempotent, Doppellieferungen sind unkritisch.
     DATA(lv_run_start) = utclong_current( ).
     DATA(lv_last)      = zcprx_cl_mapper=>from_iso(
-                           zcprx_cl_config=>get( iv_param   = zcprx_cl_config=>c_param-last_fetch_ts
-                                                     iv_default = '1970-01-01T00:00:00Z' ) ).
+                           zcprx_cl_config=>get( zcprx_cl_config=>c_param-last_fetch_ts ) ).
     DATA(lv_overlap)   = zcprx_cl_config=>get_int( zcprx_cl_config=>c_param-fetch_overlap_min ).
+    " Erster Lauf: nur FETCH_INITIAL_DAYS zurück (Praxedo begrenzt Datumsbereiche)
     DATA(lv_since)     = zcprx_cl_mapper=>to_iso(
-                           COND #( WHEN lv_last IS INITIAL THEN lv_last
+                           COND #( WHEN lv_last IS INITIAL
+                                   THEN utclong_add( val  = lv_run_start
+                                                     days = - zcprx_cl_config=>get_int( iv_param = zcprx_cl_config=>c_param-fetch_initial_days
+                                                                                             iv_min   = 1 ) )
                                    ELSE utclong_add( val = lv_last minutes = - lv_overlap ) ) ).
-    IF lv_since IS INITIAL.
-      lv_since = `1970-01-01T00:00:00Z`.
-    ENDIF.
 
     DATA(lt_orders) = mo_praxedo->get_completed_orders( lv_since ).
     io_log->info( |{ lines( lt_orders ) } abgeschlossene Praxedo-Aufträge seit { lv_since }| ).
