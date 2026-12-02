@@ -18,9 +18,40 @@ CLASS ltcl_posting DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLE
     METHODS applies_default_product     FOR TESTING.
     METHODS maps_material_fields        FOR TESTING.
     METHODS header_references_order     FOR TESTING.
+    METHODS converts_hours_to_minutes   FOR TESTING.
+    METHODS maps_technician_to_employee FOR TESTING.
+    METHODS limits_description_to_40    FOR TESTING.
 ENDCLASS.
 
 CLASS ltcl_posting IMPLEMENTATION.
+  METHOD limits_description_to_40.
+    ms_order-Description = 'My little service order with a long description :)'.
+    DATA(ls_conf) = mo_cut->build_confirmation( is_order = ms_order it_time = mt_time it_material = mt_material ).
+    cl_abap_unit_assert=>assert_equals( exp = 40 act = strlen( ls_conf-description ) ).
+    cl_abap_unit_assert=>assert_char_cp( exp = `Praxedo PX-4711 My little*` act = ls_conf-description ).
+  ENDMETHOD.
+
+  METHOD converts_hours_to_minutes.
+    DATA(ls_conf) = mo_cut->build_confirmation( is_order = ms_order it_time = mt_time it_material = mt_material
+                                                iv_time_unit = 'MIN' ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 90 ) act = ls_conf-items[ 1 ]-quantity ).
+    cl_abap_unit_assert=>assert_equals( exp = `MIN` act = ls_conf-items[ 1 ]-unit ).
+  ENDMETHOD.
+
+  METHOD maps_technician_to_employee.
+    mt_time[ 1 ]-Technician = 'AGENT1'.
+    DATA(ls_conf) = mo_cut->build_confirmation(
+      is_order            = ms_order
+      it_time             = mt_time
+      it_material         = mt_material
+      iv_time_unit        = 'HR'
+      iv_default_employee = '9000001'
+      it_employee_map     = VALUE #( ( param = 'AGENT1' value = `9000042` ) ) ).
+    cl_abap_unit_assert=>assert_equals( exp = '9000042' act = ls_conf-items[ 1 ]-employee ).
+    cl_abap_unit_assert=>assert_equals( exp = `HR`      act = ls_conf-items[ 1 ]-unit ).
+    cl_abap_unit_assert=>assert_initial( ls_conf-items[ 2 ]-employee ).
+  ENDMETHOD.
+
   METHOD setup.
     mo_cut   = NEW #( io_srvord = NEW ltd_srvord( ) ).
     ms_order = VALUE #( ServiceOrder     = '8000001'
@@ -70,3 +101,4 @@ CLASS ltcl_posting IMPLEMENTATION.
     cl_abap_unit_assert=>assert_char_cp( exp = '*PX-4711*' act = ls_conf-description ).
   ENDMETHOD.
 ENDCLASS.
+

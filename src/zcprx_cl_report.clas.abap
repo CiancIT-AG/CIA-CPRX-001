@@ -143,7 +143,7 @@ CLASS zcprx_cl_report IMPLEMENTATION.
       INTO TABLE @DATA(lt_order)
       UP TO @iv_max ROWS.
 
-    DATA(lo_inbound) = NEW zcprx_cl_inbound( mo_praxedo ).
+    DATA(lo_inbound) = NEW zcprx_cl_inbound( io_praxedo = mo_praxedo ).
     LOOP AT lt_order INTO DATA(ls_order).
       TRY.
           lo_inbound->fetch_order( ls_order-OrderUUID ).

@@ -45,7 +45,8 @@ CLASS zcprx_cl_queue DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING VALUE(rv_result) TYPE abap_bool.
 
     METHODS dispatch
-      IMPORTING is_queue TYPE zcprxque
+      IMPORTING is_queue       TYPE zcprxque
+      RETURNING VALUE(rv_info) TYPE string
       RAISING   zcprx_cx_error.
 
     CLASS-METHODS now
@@ -219,10 +220,16 @@ CLASS zcprx_cl_queue IMPLEMENTATION.
 
       DATA(lv_label) = |{ <ls_queue>-object_type } { <ls_queue>-operation } { <ls_queue>-object_key }|.
       TRY.
-          dispatch( <ls_queue> ).
+          DATA(lv_info) = dispatch( <ls_queue> ).
           <ls_queue>-status = qs-done.
           CLEAR: <ls_queue>-message_text, <ls_queue>-next_retry_at.
-          lo_log->success( |{ lv_label }: OK| ).
+          " Info kann mehrzeilig sein (\n): erste Zeile zur Erfolgsmeldung, weitere als eigene Zeilen
+          SPLIT lv_info AT |\n| INTO TABLE DATA(lt_info_lines).
+          lo_log->success( COND #( WHEN lt_info_lines IS INITIAL THEN |{ lv_label }: OK|
+                                   ELSE |{ lv_label }: OK – { lt_info_lines[ 1 ] }| ) ).
+          LOOP AT lt_info_lines INTO DATA(lv_info_line) FROM 2.
+            lo_log->info( lv_info_line ).
+          ENDLOOP.
 
         CATCH zcprx_cx_error INTO DATA(lx_error).
           <ls_queue>-status       = qs-error.
@@ -294,7 +301,7 @@ CLASS zcprx_cl_queue IMPLEMENTATION.
         ENDCASE.
 
       WHEN ot-service_order.
-        NEW zcprx_cl_outbound( )->sync_service_order( CONV #( is_queue-object_key ) ).
+        rv_info = NEW zcprx_cl_outbound( )->sync_service_order( CONV #( is_queue-object_key ) ).
 
       WHEN ot-product.
         NEW zcprx_cl_masterdata( )->send_products( it_keys = VALUE #( ( CONV #( is_queue-object_key ) ) ) ).

@@ -6,6 +6,8 @@ CLASS ltcl_praxedo_mapping DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVE
     METHODS takes_completion_date     FOR TESTING RAISING cx_static_check.
     METHODS finds_uuid_by_key         FOR TESTING RAISING cx_static_check.
     METHODS finds_uuid_by_pattern     FOR TESTING RAISING cx_static_check.
+    METHODS order_code_maps_order_only FOR TESTING RAISING cx_static_check.
+    METHODS praxedo_number_has_no_order FOR TESTING RAISING cx_static_check.
     METHODS foreign_code_has_no_order FOR TESTING RAISING cx_static_check.
     METHODS path_has_no_double_slash  FOR TESTING.
 ENDCLASS.
@@ -74,6 +76,19 @@ CLASS ltcl_praxedo_mapping IMPLEMENTATION.
                                         act = zcprx_cl_praxedo_api=>relative_path( `/eTech/services/cxf/v6/BusinessEventManager` ) ).
     cl_abap_unit_assert=>assert_equals( exp = `eTech/rest/api/v1/workOrder/uuid:1/render`
                                         act = zcprx_cl_praxedo_api=>relative_path( `//eTech/rest/api/v1//workOrder/uuid:1/render` ) ).
+  ENDMETHOD.
+
+  METHOD order_code_maps_order_only.
+    DATA(lo_xml)   = zcprx_cl_xml=>parse_string( replace( val = sample_event( ) sub = `8000000123-10` with = `8000000123` ) ).
+    DATA(ls_order) = zcprx_cl_praxedo_api=>map_event( io_xml = lo_xml iv_node = lo_xml->find( `entities` ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `8000000123` act = ls_order-service_order ).
+    cl_abap_unit_assert=>assert_initial( ls_order-service_order_item ).
+  ENDMETHOD.
+
+  METHOD praxedo_number_has_no_order.
+    DATA(lo_xml)   = zcprx_cl_xml=>parse_string( replace( val = sample_event( ) sub = `8000000123-10` with = `4000068` ) ).
+    DATA(ls_order) = zcprx_cl_praxedo_api=>map_event( io_xml = lo_xml iv_node = lo_xml->find( `entities` ) ).
+    cl_abap_unit_assert=>assert_initial( ls_order-service_order ).
   ENDMETHOD.
 
   METHOD foreign_code_has_no_order.

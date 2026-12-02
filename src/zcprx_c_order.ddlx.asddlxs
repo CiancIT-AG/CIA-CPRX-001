@@ -82,6 +82,11 @@ annotate entity ZCPRX_C_Order with
   @EndUserText.label: 'Praxedo-ID'
   PraxedoId;
 
+  @UI: { lineItem:   [{ position: 96, criticality: 'ReleaseCriticality', label: 'Freigabe' }],
+         fieldGroup: [{ qualifier: 'Sync', position: 15, criticality: 'ReleaseCriticality' }] }
+  @EndUserText.label: 'Freigabe-Warnung'
+  ReleaseWarning;
+
   @UI: { lineItem: [{ position: 95 }], fieldGroup: [{ qualifier: 'Sync', position: 30 }], selectionField: [{ position: 50 }] }
   @EndUserText.label: 'Praxedo-Status'
   PraxedoStatus;
@@ -90,22 +95,22 @@ annotate entity ZCPRX_C_Order with
          fieldGroup: [{ qualifier: 'Report', position: 10, criticality: 'ReportCriticality' }],
          selectionField: [{ position: 60 }] }
   @EndUserText.label: 'Berichtsstatus'
-  reportstatus;
+  ReportStatus;
 
   @UI: { fieldGroup: [{ qualifier: 'Report', position: 20 }] }
   @EndUserText.label: 'Bericht angehängt am'
-  reportattachedat;
+  ReportAttachedAt;
 
   @UI: { fieldGroup: [{ qualifier: 'Report', position: 30 }] }
   @EndUserText.label: 'Meldung Bericht'
-  reportmessage;
+  ReportMessage;
 
   @UI: { fieldGroup: [{ qualifier: 'Report', position: 40 }] }
   @EndUserText.label: 'Praxedo-UUID'
-  praxedouuid;
+  PraxedoUUID;
 
   @UI.hidden: true
-  reportcriticality;
+  ReportCriticality;
 
   @UI: { lineItem: [{ position: 100 }], fieldGroup: [{ qualifier: 'Sync', position: 40 }] }
   @EndUserText.label: 'Servicebestätigung'
@@ -142,4 +147,7 @@ annotate entity ZCPRX_C_Order with
   LocalLastChangedAt;
   @UI.hidden: true
   StatusCriticality;
+
+  @UI.hidden: true
+  ReleaseCriticality;
 }

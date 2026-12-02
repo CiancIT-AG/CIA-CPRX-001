@@ -2,6 +2,8 @@ CLASS ltcl_config DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLES
   PRIVATE SECTION.
     METHODS defaults_are_unique         FOR TESTING.
     METHODS defaults_cover_all_params   FOR TESTING.
+    METHODS defaults_have_descriptions FOR TESTING.
+    METHODS categories_are_set FOR TESTING.
 ENDCLASS.
 
 CLASS ltcl_config IMPLEMENTATION.
@@ -12,6 +14,24 @@ CLASS ltcl_config IMPLEMENTATION.
     DELETE ADJACENT DUPLICATES FROM lt_defaults COMPARING param.
     cl_abap_unit_assert=>assert_equals( exp = lv_lines act = lines( lt_defaults )
                                         msg = 'Parameter doppelt in GET_DEFAULTS' ).
+  ENDMETHOD.
+
+  METHOD defaults_have_descriptions.
+    LOOP AT zcprx_cl_config=>get_defaults( ) INTO DATA(ls_default).
+      cl_abap_unit_assert=>assert_not_initial( act = ls_default-description
+                                               msg = |Beschreibung fehlt: { ls_default-param }| ).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( strlen( ls_default-description ) <= 200 )
+                                        msg = |Beschreibung zu lang: { ls_default-param }| ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_not_initial( zcprx_cl_config=>describe( 'JOB_OUTBOUND' ) ).
+  ENDMETHOD.
+
+  METHOD categories_are_set.
+    cl_abap_unit_assert=>assert_equals( exp = `TECHNICAL`   act = zcprx_cl_config=>category( 'PRX_SOAP_PATH' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `TECHNICAL`   act = zcprx_cl_config=>category( 'JOB_OUTBOUND' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `TECHNICAL`   act = zcprx_cl_config=>category( 'LAST_FETCH_TS' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `CUSTOMIZING` act = zcprx_cl_config=>category( 'PRX_EVENT_TYPE' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = `CUSTOMIZING` act = zcprx_cl_config=>category( 'MY_OWN_PARAM' ) ).
   ENDMETHOD.
 
   METHOD defaults_cover_all_params.
@@ -36,3 +56,4 @@ CLASS ltcl_config IMPLEMENTATION.
     ENDLOOP.
   ENDMETHOD.
 ENDCLASS.
+

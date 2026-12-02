@@ -1,7 +1,8 @@
 CLASS zcprx_cl_inbound DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     METHODS constructor
-      IMPORTING io_praxedo TYPE REF TO zcprx_if_praxedo_api OPTIONAL.
+      IMPORTING io_praxedo TYPE REF TO zcprx_if_praxedo_api OPTIONAL
+                io_srvord  TYPE REF TO zcprx_if_srvord_api  OPTIONAL.
 
     "! Alle seit dem letzten Lauf abgeschlossenen Praxedo-Aufträge holen
     METHODS fetch_completed
@@ -16,11 +17,31 @@ CLASS zcprx_cl_inbound DEFINITION PUBLIC FINAL CREATE PUBLIC.
 
   PRIVATE SECTION.
     DATA mo_praxedo TYPE REF TO zcprx_if_praxedo_api.
+    DATA mo_srvord  TYPE REF TO zcprx_if_srvord_api.
 
-    "! @parameter rv_stored | X = gespeichert, '' = übersprungen (verbucht/unbekannt)
+    TYPES ty_so_item TYPE c LENGTH 6.
+
+    TYPES: BEGIN OF ty_item_info,
+             product TYPE string,
+             unit    TYPE string,
+           END OF ty_item_info.
+
+    "! Produkt und Mengeneinheit (externes Format) einer Serviceauftragsposition
+    "! (leer, wenn nicht lesbar)
+    METHODS item_info
+      IMPORTING iv_service_order TYPE char10
+                iv_item          TYPE ty_so_item
+      RETURNING VALUE(rs_info)   TYPE ty_item_info.
+
+    TYPES: BEGIN OF ty_store_result,
+             stored TYPE abap_bool,
+             info   TYPE string,
+           END OF ty_store_result.
+
+    "! stored = X: gespeichert, '' = übersprungen; info: Protokolltext mit Details
     METHODS store
       IMPORTING is_praxedo       TYPE zcprx_if_praxedo_api=>ty_completed_order
-      RETURNING VALUE(rv_stored) TYPE abap_bool
+      RETURNING VALUE(rs_result) TYPE ty_store_result
       RAISING   zcprx_cx_error.
 
     METHODS is_completed
@@ -40,6 +61,18 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
 
   METHOD constructor.
     mo_praxedo = COND #( WHEN io_praxedo IS BOUND THEN io_praxedo ELSE NEW zcprx_cl_praxedo_api( ) ).
+    mo_srvord  = COND #( WHEN io_srvord  IS BOUND THEN io_srvord  ELSE NEW zcprx_cl_srvord_api( ) ).
+  ENDMETHOD.
+
+  METHOD item_info.
+    TRY.
+        DATA(ls_so)   = mo_srvord->get_service_order( iv_service_order ).
+        DATA(ls_item) = VALUE #( ls_so-items[ service_order_item = iv_item ] OPTIONAL ).
+        rs_info = VALUE #( product = condense( CONV string( ls_item-product ) )
+                           unit    = condense( CONV string( ls_item-unit ) ) ).
+      CATCH zcprx_cx_error.
+        CLEAR rs_info.
+    ENDTRY.
   ENDMETHOD.
 
   METHOD fetch_completed.
@@ -51,27 +84,40 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
     DATA(lv_last)      = zcprx_cl_mapper=>from_iso(
                            zcprx_cl_config=>get( zcprx_cl_config=>c_param-last_fetch_ts ) ).
     DATA(lv_overlap)   = zcprx_cl_config=>get_int( zcprx_cl_config=>c_param-fetch_overlap_min ).
+    DATA(lv_back_min)  = 0 - lv_overlap.
+    DATA(lv_back_days) = 0 - zcprx_cl_config=>get_int( iv_param = zcprx_cl_config=>c_param-fetch_initial_days
+                                                          iv_min   = 1 ).
     " Erster Lauf: nur FETCH_INITIAL_DAYS zurück (Praxedo begrenzt Datumsbereiche)
     DATA(lv_since)     = zcprx_cl_mapper=>to_iso(
                            COND #( WHEN lv_last IS INITIAL
-                                   THEN utclong_add( val  = lv_run_start
-                                                     days = - zcprx_cl_config=>get_int( iv_param = zcprx_cl_config=>c_param-fetch_initial_days
-                                                                                             iv_min   = 1 ) )
-                                   ELSE utclong_add( val = lv_last minutes = - lv_overlap ) ) ).
+                                   THEN utclong_add( val = lv_run_start days = lv_back_days )
+                                   ELSE utclong_add( val = lv_last minutes = lv_back_min ) ) ).
 
+    DATA lv_skipped TYPE i.
+    io_log->info( |Suche in Praxedo von { zcprx_cl_mapper=>iso_to_display( lv_since ) } | &&
+                  |bis { zcprx_cl_mapper=>to_display( lv_run_start ) } | &&
+                  |(Datumsarten { zcprx_cl_config=>get( zcprx_cl_config=>c_param-prx_search_dates ) }; | &&
+                  |Status { zcprx_cl_config=>get( zcprx_cl_config=>c_param-completed_statuses ) }, | &&
+                  |{ zcprx_cl_config=>get( zcprx_cl_config=>c_param-report_statuses ) })| ).
     DATA(lt_orders) = mo_praxedo->get_completed_orders( lv_since ).
-    io_log->info( |{ lines( lt_orders ) } abgeschlossene Praxedo-Aufträge seit { lv_since }| ).
+    io_log->info( |{ lines( lt_orders ) } abgeschlossene Praxedo-Einsätze gefunden| ).
 
     LOOP AT lt_orders INTO DATA(ls_order).
       TRY.
-          IF store( ls_order ) = abap_true.
+          DATA(ls_result) = store( ls_order ).
+          IF ls_result-stored = abap_true.
             rv_count += 1.
+            io_log->success( ls_result-info ).
+          ELSE.
+            lv_skipped += 1.
+            io_log->info( ls_result-info ).
           ENDIF.
         CATCH zcprx_cx_error INTO DATA(lx_error).
           lv_failed += 1.
-          io_log->error( |Praxedo { ls_order-id }: { lx_error->get_text( ) }| ).
+          io_log->error( |Praxedo { ls_order-id } ({ ls_order-status }): { lx_error->get_text( ) }| ).
       ENDTRY.
     ENDLOOP.
+    io_log->info( |Ergebnis: { rv_count } gespeichert, { lv_skipped } übersprungen, { lv_failed } fehlerhaft| ).
 
     " Zeitstempel nur fortschreiben, wenn alles gespeichert wurde. Sonst
     " holt der nächste Lauf dieselben Aufträge erneut (z. B. nach Draft-Sperre).
@@ -79,6 +125,8 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
       zcprx_cl_config=>set( iv_param = zcprx_cl_config=>c_param-last_fetch_ts
                                 iv_value = zcprx_cl_mapper=>to_iso( lv_run_start ) ).
       COMMIT WORK.
+      io_log->info( |Nächster Abruf ab { zcprx_cl_mapper=>to_display( lv_run_start ) } | &&
+                    |(abzüglich { lv_overlap } Min. Überlappung)| ).
     ELSE.
       io_log->warning( |{ lv_failed } Rückmeldung(en) fehlerhaft – Zeitstempel bleibt, nächster Lauf wiederholt| ).
     ENDIF.
@@ -108,6 +156,10 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
         <ls_material>-unit = lv_unit.
       ENDIF.
     ENDLOOP.
+    " Gespeichert und angezeigt wird das externe Format (z. B. PC statt ST)
+    LOOP AT ct_materials ASSIGNING <ls_material> WHERE unit IS NOT INITIAL.
+      <ls_material>-unit = zcprx_cl_mapper=>external_unit( <ls_material>-unit ).
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD store.
@@ -115,30 +167,49 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
     DATA lv_uuid          TYPE sysuuid_x16.
     DATA lv_status        TYPE c LENGTH 12.
     DATA lv_report_status TYPE c LENGTH 12.
+    DATA lv_so            TYPE c LENGTH 10.
+    DATA lv_so_item       TYPE c LENGTH 6.
+    DATA lv_action        TYPE string.
 
     " 1) Einsatz ermitteln: Praxedo-ID, sonst Serviceauftrag/Position
-    SELECT SINGLE OrderUUID, Status, ReportStatus FROM zcprx_r_order
+    SELECT SINGLE OrderUUID, Status, ReportStatus, ServiceOrder, ServiceOrderItem FROM zcprx_r_order
       WHERE PraxedoId = @is_praxedo-id
-      INTO (@lv_uuid, @lv_status, @lv_report_status).
+      INTO (@lv_uuid, @lv_status, @lv_report_status, @lv_so, @lv_so_item).
 
-    IF sy-subrc <> 0 AND is_praxedo-service_order IS NOT INITIAL.
-      SELECT SINGLE OrderUUID, Status, ReportStatus FROM zcprx_r_order
+    IF sy-subrc <> 0 AND is_praxedo-service_order IS NOT INITIAL AND is_praxedo-service_order_item IS NOT INITIAL.
+      SELECT SINGLE OrderUUID, Status, ReportStatus, ServiceOrder, ServiceOrderItem FROM zcprx_r_order
         WHERE ServiceOrder     = @is_praxedo-service_order
           AND ServiceOrderItem = @is_praxedo-service_order_item
           AND Status          <> @st-cancelled
-        INTO (@lv_uuid, @lv_status, @lv_report_status).
+        INTO (@lv_uuid, @lv_status, @lv_report_status, @lv_so, @lv_so_item).
+    ELSEIF sy-subrc <> 0 AND is_praxedo-service_order IS NOT INITIAL.
+      " Code = Serviceauftrag (ein Einsatz je Auftrag)
+      SELECT OrderUUID, Status, ReportStatus, ServiceOrder, ServiceOrderItem FROM zcprx_r_order
+        WHERE ServiceOrder = @is_praxedo-service_order
+          AND Status      <> @st-cancelled
+        ORDER BY ServiceOrderItem
+        INTO (@lv_uuid, @lv_status, @lv_report_status, @lv_so, @lv_so_item)
+        UP TO 1 ROWS.
+      ENDSELECT.
     ENDIF.
 
     DATA(lv_completed)  = is_completed( is_praxedo-status ).
     DATA(lv_report_due) = report_due( iv_praxedo_status = is_praxedo-status iv_report_status = lv_report_status ).
 
+    " Kopf des Protokolltexts: Praxedo-Code, Status, Abschlusszeit
+    DATA(lv_head) = |Praxedo { is_praxedo-id } ({ is_praxedo-status }| &&
+                    COND string( WHEN is_praxedo-completed_at IS NOT INITIAL
+                                 THEN |, abgeschlossen { zcprx_cl_mapper=>iso_to_display( is_praxedo-completed_at ) }| ) &&
+                    |)|.
+
     " 2) Unbekannt -> nur abgeschlossene Aufträge mit Serviceauftragsbezug anlegen
     IF lv_uuid IS INITIAL.
       IF lv_completed = abap_false.
+        rs_result-info = |{ lv_head }: kein Einsatz in SAP und nicht abgeschlossen – ignoriert|.
         RETURN.                                   " offener Fremdauftrag – ignorieren
       ENDIF.
-      IF is_praxedo-service_order IS INITIAL.
-        zcprx_cx_error=>raise( iv_text = |Praxedo-Auftrag { is_praxedo-id } ohne Serviceauftragsbezug| iv_permanent = abap_true ).
+      IF is_praxedo-service_order IS INITIAL OR is_praxedo-service_order_item IS INITIAL.
+        zcprx_cx_error=>raise( iv_text = |Praxedo-Auftrag { is_praxedo-id } ohne Bezug zu einem Einsatz in SAP| iv_permanent = abap_true ).
       ENDIF.
       MODIFY ENTITIES OF zcprx_r_order
         ENTITY Order CREATE FIELDS ( ServiceOrder ServiceOrderItem Description )
@@ -152,13 +223,18 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
         ROLLBACK ENTITIES.
         zcprx_cx_error=>raise( |Einsatz zu Praxedo { is_praxedo-id } konnte nicht angelegt werden| ).
       ENDIF.
-      lv_uuid   = ls_mapped-order[ 1 ]-OrderUUID.
-      lv_status = st-new.
+      lv_uuid    = ls_mapped-order[ 1 ]-OrderUUID.
+      lv_status  = st-new.
+      lv_so      = is_praxedo-service_order.
+      lv_so_item = is_praxedo-service_order_item.
+      lv_action  = `Einsatz in SAP neu angelegt, `.
     ENDIF.
+    lv_head = |{ lv_head } → Serviceauftrag { lv_so }/{ lv_so_item }|.
 
     " 3) Statusprüfung
     IF lv_status = st-cancelled.
       ROLLBACK ENTITIES.
+      rs_result-info = |{ lv_head }: Einsatz in SAP storniert – übersprungen|.
       RETURN.                                     " storniert
     ENDIF.
     IF lv_status = st-in_process.
@@ -176,7 +252,24 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
       DELETE lt_time     WHERE IsPosted = abap_true.
       DELETE lt_material WHERE IsPosted = abap_true.
 
+      " Leistungsartikel: Aktivitätstyp (ACTIVITY_PRODUCTS), DEFAULT_SRV_PRODUCT,
+      " sonst das Produkt der Serviceauftragsposition des Einsatzes
+      " Einheit der Zeiten: CONF_TIME_UNIT, sonst die der Bezugsposition (z. B. HR); Praxedo liefert Stunden
       DATA(lv_default_product) = zcprx_cl_config=>get( zcprx_cl_config=>c_param-default_srv_product ).
+      DATA(lv_time_unit)       = zcprx_cl_config=>get( zcprx_cl_config=>c_param-conf_time_unit ).
+      IF is_praxedo-times IS NOT INITIAL
+         AND ( lv_time_unit IS INITIAL OR ( lv_default_product IS INITIAL AND line_exists( is_praxedo-times[ product = `` ] ) ) ).
+        DATA(ls_item_info) = item_info( iv_service_order = lv_so iv_item = lv_so_item ).
+        IF lv_default_product IS INITIAL.
+          lv_default_product = ls_item_info-product.
+        ENDIF.
+        IF lv_time_unit IS INITIAL.
+          lv_time_unit = ls_item_info-unit.
+        ENDIF.
+      ENDIF.
+      IF lv_time_unit IS INITIAL.
+        lv_time_unit = zcprx_cl_mapper=>external_unit( `H` ).
+      ENDIF.
       DATA(lt_new_material)    = is_praxedo-materials.
       fill_units( CHANGING ct_materials = lt_new_material ).
 
@@ -194,8 +287,11 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
                                             ServiceProduct = COND #( WHEN t-product IS NOT INITIAL THEN t-product ELSE lv_default_product )
                                             StartAt        = zcprx_cl_mapper=>from_iso( t-start_at )
                                             EndAt          = zcprx_cl_mapper=>from_iso( t-end_at )
-                                            Duration       = t-duration
-                                            DurationUnit   = COND #( WHEN t-unit IS NOT INITIAL THEN t-unit ELSE 'H' ) ) ) ) )
+                                            Duration       = zcprx_cl_mapper=>convert_duration(
+                                                               iv_value = t-duration
+                                                               iv_from  = COND #( WHEN t-unit IS NOT INITIAL THEN t-unit ELSE `H` )
+                                                               iv_to    = lv_time_unit )
+                                            DurationUnit   = lv_time_unit ) ) ) )
           CREATE BY \_Material
             FIELDS ( PraxedoLineId Product Quantity QuantityUnit Plant StorageLocation )
             WITH VALUE #( ( OrderUUID = lv_uuid
@@ -213,7 +309,18 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
         ROLLBACK ENTITIES.
         zcprx_cx_error=>raise( |Zeiten/Materialien zu Praxedo { is_praxedo-id } fehlerhaft| ).
       ENDIF.
+      lv_action = |{ lv_action }{ lines( is_praxedo-times ) } Zeit(en) und { lines( lt_new_material ) } Material(ien) übernommen| &&
+                  COND string( WHEN lt_time IS NOT INITIAL OR lt_material IS NOT INITIAL
+                               THEN | (ersetzt { lines( lt_time ) } Zeit(en), { lines( lt_material ) } Material(ien))| ).
+    ELSEIF lv_status = st-processed.
+      lv_action = |{ lv_action }bereits verbucht – nur Praxedo-Status/UUID aktualisiert|.
+    ELSE.
+      lv_action = |{ lv_action }noch nicht abgeschlossen – nur Praxedo-Status aktualisiert|.
     ENDIF.
+    DATA(lv_new_status) = COND string( WHEN lv_status = st-processed THEN lv_status
+                                       WHEN lv_completed = abap_true THEN st-received
+                                       WHEN lv_status IS INITIAL     THEN st-sent
+                                       ELSE lv_status ).
 
     " 5) Status: abgeschlossen -> RECEIVED (verbuchbar), verbucht bleibt PROCESSED,
     "    sonst Status beibehalten. Bericht fällig -> ReportStatus OPEN.
@@ -252,7 +359,9 @@ CLASS zcprx_cl_inbound IMPLEMENTATION.
                                    iv_start_bgpf = abap_false ).
       COMMIT WORK.
     ENDIF.
-    rv_stored = abap_true.
+    rs_result = VALUE #( stored = abap_true
+                         info   = |{ lv_head }: { lv_action }; Status { lv_new_status }| &&
+                                  COND string( WHEN lv_report_due = abap_true THEN `; Bericht fällig` ) ).
   ENDMETHOD.
 
   METHOD is_completed.

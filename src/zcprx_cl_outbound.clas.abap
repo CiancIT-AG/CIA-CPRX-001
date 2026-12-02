@@ -16,11 +16,17 @@ CLASS zcprx_cl_outbound DEFINITION PUBLIC FINAL CREATE PUBLIC.
     "! Serviceauftrag geändert (Event/Delta): Einsätze anlegen/aktualisieren.
     "! Die Übertragung nach Praxedo erfolgt danach automatisch über
     "! markForSync -> Queue -> bgPF -> sync_order.
+    "! Liefert eine Zusammenfassung für das Log (Positionen, neu, geändert, gefiltert).
     METHODS sync_service_order
       IMPORTING iv_service_order TYPE char10
+      RETURNING VALUE(rv_info)   TYPE string
       RAISING   zcprx_cx_error.
 
   PRIVATE SECTION.
+    "! PRX_EVENT_SCOPE = ITEM: ein Praxedo-Einsatz je Position, sonst je Serviceauftrag
+    CLASS-METHODS event_per_item
+      RETURNING VALUE(rv_result) TYPE abap_bool.
+
     DATA mo_praxedo TYPE REF TO zcprx_if_praxedo_api.
     DATA mo_srvord  TYPE REF TO zcprx_if_srvord_api.
     DATA mo_mapper  TYPE REF TO zcprx_cl_mapper.
@@ -85,7 +91,9 @@ CLASS zcprx_cl_outbound IMPLEMENTATION.
         " 4) Auftrag / Einsatz
         DATA(lv_praxedo_id) = mo_praxedo->upsert_order( VALUE #(
                                 id                 = ls_order-PraxedoId
-                                external_id        = |{ ls_order-ServiceOrder }-{ ls_order-ServiceOrderItem }|
+                                external_id        = COND #( WHEN event_per_item( ) = abap_true
+                                                             THEN |{ ls_order-ServiceOrder }-{ ls_order-ServiceOrderItem }|
+                                                             ELSE |{ ls_order-ServiceOrder }| )
                                 service_order      = ls_order-ServiceOrder
                                 service_order_item = ls_order-ServiceOrderItem
                                 description        = ls_order-Description
@@ -115,7 +123,18 @@ CLASS zcprx_cl_outbound IMPLEMENTATION.
     mo_praxedo->delete_order( iv_praxedo_id ).
   ENDMETHOD.
 
+  METHOD event_per_item.
+    rv_result = xsdbool( to_upper( zcprx_cl_config=>get( zcprx_cl_config=>c_param-prx_event_scope ) ) = `ITEM` ).
+  ENDMETHOD.
+
   METHOD sync_service_order.
+    TYPES: BEGIN OF ty_target,
+             item     TYPE c LENGTH 6,
+             descr    TYPE char80,
+             start_at TYPE utclong,
+             end_at   TYPE utclong,
+           END OF ty_target.
+    DATA lt_target TYPE STANDARD TABLE OF ty_target WITH EMPTY KEY.
     DATA(st) = zcprx_if_constants=>order_status.
     DATA lt_create TYPE TABLE FOR CREATE zcprx_r_order\\Order.
     DATA lt_update TYPE TABLE FOR UPDATE zcprx_r_order\\Order.
@@ -123,42 +142,97 @@ CLASS zcprx_cl_outbound IMPLEMENTATION.
 
     DATA(ls_so) = mo_srvord->get_service_order( iv_service_order ).
 
+    " Freigabestatus merken (Warnung in der App, wenn bereits an Praxedo übertragen)
+    DATA lv_now TYPE timestampl.
+    GET TIME STAMP FIELD lv_now.
+    MODIFY zcprxsor FROM @( VALUE #( service_order = ls_so-service_order
+                                         is_released   = ls_so-is_released
+                                         changed_at    = lv_now ) ).
+
     " Relevanz: Auftragsarten / Positionstypen (leer = alle)
     DATA(lt_types) = zcprx_cl_config=>get_list( zcprx_cl_config=>c_param-relevant_so_types ).
     IF lt_types IS NOT INITIAL AND NOT line_exists( lt_types[ table_line = CONV string( ls_so-order_type ) ] ).
+      rv_info = |Auftragsart { ls_so-order_type } nicht in RELEVANT_SO_TYPES – übersprungen|.
       RETURN.
     ENDIF.
-    DATA(lt_cats) = zcprx_cl_config=>get_list( zcprx_cl_config=>c_param-relevant_item_cats ).
+    DATA(lv_skipped) = 0.
+    DATA(lt_cats)    = zcprx_cl_config=>get_list( zcprx_cl_config=>c_param-relevant_item_cats ).
+    DATA(lt_items)   = ls_so-items.
+    SORT lt_items BY service_order_item.
+    " Positionen mit Produkt und Positionstyp für das Protokoll, je eine Zeile
+    DATA(lv_item_list) = REDUCE string( INIT t = `` FOR i IN lt_items
+                                        NEXT t = |{ t }\n• Position { condense( CONV string( i-service_order_item ) ) }: | &&
+                                                 |{ condense( CONV string( i-product ) ) } (Positionstyp { i-item_category })| ).
+    LOOP AT lt_items INTO DATA(ls_item).
+      IF lt_cats IS NOT INITIAL AND NOT line_exists( lt_cats[ table_line = CONV string( ls_item-item_category ) ] ).
+        lv_skipped += 1.
+        DELETE lt_items.
+      ENDIF.
+    ENDLOOP.
 
     SELECT OrderUUID, ServiceOrderItem, Status, Description, SoldToParty, ShipToParty,
            Equipment, PlannedStart, PlannedEnd
       FROM zcprx_r_order
       WHERE ServiceOrder = @iv_service_order
         AND Status      <> @st-cancelled
+      ORDER BY ServiceOrderItem
       INTO TABLE @DATA(lt_existing).
 
-    LOOP AT ls_so-items INTO DATA(ls_item).
-      IF lt_cats IS NOT INITIAL AND NOT line_exists( lt_cats[ table_line = CONV string( ls_item-item_category ) ] ).
-        CONTINUE.
+    DATA(lv_per_item) = event_per_item( ).
+    IF lv_per_item = abap_true.
+      " Ein Einsatz je relevanter Position
+      lt_target = VALUE #( FOR i IN lt_items
+                           ( item     = i-service_order_item
+                             descr    = COND string( WHEN i-description IS NOT INITIAL THEN i-description ELSE ls_so-description )
+                             start_at = COND #( WHEN i-planned_start IS NOT INITIAL THEN i-planned_start ELSE ls_so-planned_start )
+                             end_at   = COND #( WHEN i-planned_end   IS NOT INITIAL THEN i-planned_end   ELSE ls_so-planned_end ) ) ).
+    ELSEIF lt_items IS NOT INITIAL.
+      " Ein Einsatz je Serviceauftrag (PRX_EVENT_SCOPE = ORDER). Die Position dient als Bezug
+      " für die Servicebestätigung: vorhandener Einsatz, sonst die erste Leistungsposition
+      " (Positionstyp in MAIN_ITEM_CATS, z. B. SRVP), sonst die erste relevante Position.
+      DATA(lt_main_cats) = zcprx_cl_config=>get_list( zcprx_cl_config=>c_param-main_item_cats ).
+      DATA(lv_main_item) = lt_items[ 1 ]-service_order_item.
+      LOOP AT lt_items INTO ls_item.
+        IF line_exists( lt_main_cats[ table_line = CONV string( ls_item-item_category ) ] ).
+          lv_main_item = ls_item-service_order_item.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+      APPEND VALUE #( item  = COND #( WHEN lt_existing IS NOT INITIAL THEN lt_existing[ 1 ]-ServiceOrderItem
+                                      ELSE lv_main_item )
+                      descr = COND string( WHEN ls_so-description IS NOT INITIAL THEN ls_so-description
+                                           ELSE VALUE #( lt_items[ service_order_item = lv_main_item ]-description OPTIONAL ) ) )
+             TO lt_target ASSIGNING FIELD-SYMBOL(<ls_target>).
+      " Zeitraum: frühester Beginn / spätestes Ende aller Positionen, sonst Kopf
+      LOOP AT lt_items INTO ls_item.
+        IF ls_item-planned_start IS NOT INITIAL AND ( <ls_target>-start_at IS INITIAL OR ls_item-planned_start < <ls_target>-start_at ).
+          <ls_target>-start_at = ls_item-planned_start.
+        ENDIF.
+        IF ls_item-planned_end IS NOT INITIAL AND ( <ls_target>-end_at IS INITIAL OR ls_item-planned_end > <ls_target>-end_at ).
+          <ls_target>-end_at = ls_item-planned_end.
+        ENDIF.
+      ENDLOOP.
+      IF <ls_target>-start_at IS INITIAL.
+        <ls_target>-start_at = ls_so-planned_start.
       ENDIF.
+      IF <ls_target>-end_at IS INITIAL.
+        <ls_target>-end_at = ls_so-planned_end.
+      ENDIF.
+    ENDIF.
 
-      DATA(lv_descr) = CONV char80( COND string( WHEN ls_item-description IS NOT INITIAL
-                                                 THEN ls_item-description ELSE ls_so-description ) ).
-      DATA(lv_start) = COND utclong( WHEN ls_item-planned_start IS NOT INITIAL THEN ls_item-planned_start ELSE ls_so-planned_start ).
-      DATA(lv_end)   = COND utclong( WHEN ls_item-planned_end   IS NOT INITIAL THEN ls_item-planned_end   ELSE ls_so-planned_end ).
-
-      READ TABLE lt_existing INTO DATA(ls_existing) WITH KEY ServiceOrderItem = ls_item-service_order_item.
+    LOOP AT lt_target INTO DATA(ls_target).
+      READ TABLE lt_existing INTO DATA(ls_existing) WITH KEY ServiceOrderItem = ls_target-item.
       IF sy-subrc <> 0.
         lv_index += 1.
         APPEND VALUE #( %cid             = |SO{ lv_index }|
                         ServiceOrder     = ls_so-service_order
-                        ServiceOrderItem = ls_item-service_order_item
-                        Description      = lv_descr
+                        ServiceOrderItem = ls_target-item
+                        Description      = ls_target-descr
                         SoldToParty      = ls_so-sold_to_party
                         ShipToParty      = ls_so-ship_to_party
                         Equipment        = ls_so-equipment
-                        PlannedStart     = lv_start
-                        PlannedEnd       = lv_end ) TO lt_create.
+                        PlannedStart     = ls_target-start_at
+                        PlannedEnd       = ls_target-end_at ) TO lt_create.
         CONTINUE.
       ENDIF.
 
@@ -167,13 +241,13 @@ CLASS zcprx_cl_outbound IMPLEMENTATION.
         CONTINUE.
       ENDIF.
       IF ls_existing-Status = st-in_process.
-        zcprx_cx_error=>raise( |Einsatz zu { iv_service_order }/{ ls_item-service_order_item } in Verarbeitung – Wiederholung folgt| ).
+        zcprx_cx_error=>raise( |Einsatz zu { iv_service_order }/{ ls_target-item } in Verarbeitung – Wiederholung folgt| ).
       ENDIF.
 
       " nur geänderte Felder übernehmen (Trigger für markForSync)
       APPEND VALUE #( OrderUUID = ls_existing-OrderUUID ) TO lt_update ASSIGNING FIELD-SYMBOL(<ls_update>).
-      IF ls_existing-Description <> lv_descr.
-        <ls_update>-Description = lv_descr.            <ls_update>-%control-Description = if_abap_behv=>mk-on.
+      IF ls_existing-Description <> ls_target-descr.
+        <ls_update>-Description = ls_target-descr.     <ls_update>-%control-Description = if_abap_behv=>mk-on.
       ENDIF.
       IF ls_existing-SoldToParty <> ls_so-sold_to_party.
         <ls_update>-SoldToParty = ls_so-sold_to_party. <ls_update>-%control-SoldToParty = if_abap_behv=>mk-on.
@@ -184,27 +258,34 @@ CLASS zcprx_cl_outbound IMPLEMENTATION.
       IF ls_existing-Equipment <> ls_so-equipment.
         <ls_update>-Equipment = ls_so-equipment.       <ls_update>-%control-Equipment = if_abap_behv=>mk-on.
       ENDIF.
-      IF ls_existing-PlannedStart <> lv_start.
-        <ls_update>-PlannedStart = lv_start.           <ls_update>-%control-PlannedStart = if_abap_behv=>mk-on.
+      IF ls_existing-PlannedStart <> ls_target-start_at.
+        <ls_update>-PlannedStart = ls_target-start_at. <ls_update>-%control-PlannedStart = if_abap_behv=>mk-on.
       ENDIF.
-      IF ls_existing-PlannedEnd <> lv_end.
-        <ls_update>-PlannedEnd = lv_end.               <ls_update>-%control-PlannedEnd = if_abap_behv=>mk-on.
+      IF ls_existing-PlannedEnd <> ls_target-end_at.
+        <ls_update>-PlannedEnd = ls_target-end_at.     <ls_update>-%control-PlannedEnd = if_abap_behv=>mk-on.
       ENDIF.
       IF <ls_update>-%control IS INITIAL.
         DELETE lt_update INDEX lines( lt_update ).     " nichts geändert
       ENDIF.
     ENDLOOP.
 
-    " Positionen, die im Serviceauftrag entfallen sind -> Einsatz stornieren
+    " Entfallene Positionen (je Position) bzw. weitere Einsätze (je Auftrag) -> stornieren
     " (nur solange in Praxedo noch nichts zurückgemeldet wurde)
     DATA lt_cancel TYPE TABLE FOR ACTION IMPORT zcprx_r_order\\Order~cancel.
     LOOP AT lt_existing INTO ls_existing
          WHERE Status = st-new OR Status = st-sent OR Status = st-error.
-      IF NOT line_exists( ls_so-items[ service_order_item = ls_existing-ServiceOrderItem ] ).
+      IF ( lv_per_item = abap_true  AND NOT line_exists( ls_so-items[ service_order_item = ls_existing-ServiceOrderItem ] ) )
+      OR ( lv_per_item = abap_false AND NOT line_exists( lt_target[ item = ls_existing-ServiceOrderItem ] ) ).
         APPEND VALUE #( OrderUUID = ls_existing-OrderUUID ) TO lt_cancel.
       ENDIF.
     ENDLOOP.
 
+    " Erste Zeile: Zusammenfassung; weitere Zeilen (durch \n getrennt): Positionen
+    rv_info = |Art { ls_so-order_type }, { COND string( WHEN lv_per_item = abap_true THEN `je Position` ELSE `je Auftrag` ) }| &&
+              COND string( WHEN lv_per_item = abap_false AND lt_target IS NOT INITIAL
+                           THEN |, Bezug Position { condense( CONV string( lt_target[ 1 ]-item ) ) }| ) &&
+              |: { lines( lt_create ) } neu, { lines( lt_update ) } geändert, { lines( lt_cancel ) } storniert, | &&
+              |{ lv_skipped } gefiltert{ lv_item_list }|.
     CHECK lt_create IS NOT INITIAL OR lt_update IS NOT INITIAL OR lt_cancel IS NOT INITIAL.
 
     MODIFY ENTITIES OF zcprx_r_order
@@ -241,3 +322,4 @@ CLASS zcprx_cl_outbound IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+

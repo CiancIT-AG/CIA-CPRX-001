@@ -101,9 +101,16 @@ CLASS zcprx_cl_log IMPLEMENTATION.
     DATA(lv_first) = abap_true.
     WHILE lv_text IS NOT INITIAL.
       DATA(lv_len)  = nmin( val1 = strlen( lv_text ) val2 = COND i( WHEN lv_first = abap_true THEN 200 ELSE 198 ) ).
+      " Umbruch möglichst an einem Leerzeichen statt mitten im Wort
+      IF lv_len < strlen( lv_text ).
+        DATA(lv_space) = find( val = substring( val = lv_text len = lv_len ) sub = ` ` occ = -1 ).
+        IF lv_space > 100.
+          lv_len = lv_space.
+        ENDIF.
+      ENDIF.
       DATA(lv_part) = COND string( WHEN lv_first = abap_true THEN substring( val = lv_text len = lv_len )
                                    ELSE |… { substring( val = lv_text len = lv_len ) }| ).
-      lv_text  = substring( val = lv_text off = lv_len ).
+      lv_text  = condense( substring( val = lv_text off = lv_len ) ).
       lv_first = abap_false.
       TRY.
           mo_log->add_item( item = cl_bali_free_text_setter=>create( severity = CONV #( iv_severity )

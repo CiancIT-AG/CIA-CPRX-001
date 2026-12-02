@@ -39,6 +39,8 @@ define root view entity ZCPRX_C_Order
       PostedAt,
       MessageText,
       StatusCriticality,
+      _Release.ReleaseWarning     as ReleaseWarning,
+      _Release.ReleaseCriticality as ReleaseCriticality,
       CreatedBy,
       CreatedAt,
       LastChangedBy,

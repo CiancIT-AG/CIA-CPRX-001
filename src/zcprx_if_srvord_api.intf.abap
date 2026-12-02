@@ -22,6 +22,7 @@ INTERFACE zcprx_if_srvord_api PUBLIC.
       equipment     TYPE c LENGTH 18,
       planned_start TYPE utclong,
       planned_end   TYPE utclong,
+      is_released   TYPE abap_bool,
       items         TYPE tt_item,
     END OF ty_service_order,
 
@@ -37,6 +38,7 @@ INTERFACE zcprx_if_srvord_api PUBLIC.
       end_at             TYPE utclong,
       plant              TYPE c LENGTH 4,
       storage_location   TYPE c LENGTH 4,
+      employee           TYPE c LENGTH 10,
     END OF ty_conf_item,
     tt_conf_item TYPE STANDARD TABLE OF ty_conf_item WITH EMPTY KEY,
 

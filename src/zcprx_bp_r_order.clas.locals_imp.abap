@@ -228,7 +228,7 @@ CLASS lhc_order IMPLEMENTATION.
                         %state_area = 'VAL_SO'
                         %msg        = new_message_with_text(
                                         severity = if_abap_behv_message=>severity-error
-                                        text     = |Für { ls_order-ServiceOrder }/{ ls_order-ServiceOrderItem } existiert bereits ein Einsatz| )
+                                        text     = |Einsatz zu { ls_order-ServiceOrder }/{ ls_order-ServiceOrderItem } existiert bereits| )
                         %element-ServiceOrder = if_abap_behv=>mk-on ) TO reported-order.
       ENDIF.
     ENDLOOP.
@@ -297,7 +297,7 @@ CLASS lhc_order IMPLEMENTATION.
         APPEND VALUE #( %tky = ls_order-%tky
                         %msg = new_message_with_text(
                                  severity = if_abap_behv_message=>severity-error
-                                 text     = 'Nur rückgemeldete oder fehlerhafte Einsätze können verbucht werden' ) ) TO reported-order.
+                                 text     = 'Verbuchen nur bei Status Rückgemeldet oder Fehler' ) ) TO reported-order.
         CONTINUE.
       ENDIF.
 
@@ -452,7 +452,7 @@ CLASS lhc_order IMPLEMENTATION.
     result = VALUE #( FOR r IN lt_result ( %tky = r-%tky %param = r ) ).
 
     APPEND new_message_with_text( severity = if_abap_behv_message=>severity-information
-                                  text     = 'Bericht wird im Hintergrund an den Serviceauftrag angehängt' ) TO reported-%other.
+                                  text     = 'Bericht wird im Hintergrund angehängt' ) TO reported-%other.
   ENDMETHOD.
 
   METHOD setreportresult.

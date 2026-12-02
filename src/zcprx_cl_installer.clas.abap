@@ -177,6 +177,7 @@ CLASS zcprx_cl_installer IMPLEMENTATION.
       ( param = zcprx_cl_config=>c_param-conf_itemcat_time   value = `Positionstyp Zeiten (leer = SAP-Ermittlung)` )
       ( param = zcprx_cl_config=>c_param-conf_itemcat_mat    value = `Positionstyp Material (leer = SAP-Ermittlung)` )
       ( param = zcprx_cl_config=>c_param-default_srv_product value = `Leistungsartikel ohne Praxedo-Angabe` )
+      ( param = zcprx_cl_config=>c_param-default_srv_employee value = `Ausführender Mitarbeiter (Geschäftspartner) für Servicebestätigungen` )
       ( param = zcprx_cl_config=>c_param-product_types       value = `Artikelarten für Tagesjob (leer = alle)` )
       ( param = zcprx_cl_config=>c_param-relevant_so_types   value = `Serviceauftragsarten (leer = alle)` )
       ( param = zcprx_cl_config=>c_param-alert_recipients    value = `Empfänger Fehler-Mails (leer = kein Alerting)` )

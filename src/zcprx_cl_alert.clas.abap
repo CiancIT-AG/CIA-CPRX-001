@@ -154,13 +154,10 @@ CLASS zcprx_cl_alert IMPLEMENTATION.
       lv_rows = |{ lv_rows }<tr><td style="padding:4px 8px">… { lines( it_lines ) - c_max_lines } weitere Einträge im Application Log</td></tr>|.
     ENDIF.
 
-    DATA lv_now TYPE timestampl.
-    GET TIME STAMP FIELD lv_now.
-
     rv_html =
       |<html><body style="font-family:Arial,sans-serif;font-size:13px">| &&
       |<h3 style="color:{ COND string( WHEN iv_is_error = abap_true THEN '#b00' ELSE '#333' ) }">{ html_escape( iv_title ) }</h3>| &&
-      |<p>System: { html_escape( system_name( ) ) }<br>Zeitpunkt (UTC): { lv_now TIMESTAMP = ISO }</p>| &&
+      |<p>System: { html_escape( system_name( ) ) }<br>Zeitpunkt: { zcprx_cl_mapper=>to_display( utclong_current( ) ) }</p>| &&
       |<table style="border-collapse:collapse">{ lv_rows }</table>| &&
       COND string( WHEN iv_is_error = abap_true THEN
         |<p>Details: App „Application Jobs“ (Protokoll am Joblauf) bzw. Admin-App „Praxedo Adapter Administration“, Tab Queue.<br>| &&
@@ -181,3 +178,4 @@ CLASS zcprx_cl_alert IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+

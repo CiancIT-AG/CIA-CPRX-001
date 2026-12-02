@@ -48,7 +48,7 @@ CLASS zcprx_cl_job_outbound IMPLEMENTATION.
       zcprx_cl_config=>set( iv_param = zcprx_cl_config=>c_param-last_delta_ts
                                 iv_value = zcprx_cl_mapper=>to_iso( lv_now ) ).
       COMMIT WORK.
-      mo_log->info( |{ lines( lt_ids ) } geänderte Serviceaufträge seit { zcprx_cl_mapper=>to_iso( lv_since ) }| ).
+      mo_log->info( |{ lines( lt_ids ) } geänderte Serviceaufträge seit { zcprx_cl_mapper=>to_display( lv_since ) }| ).
     ENDIF.
 
     DATA(lv_max)   = CONV i( param( it_parameters = it_parameters iv_name = 'P_MAXQ' ) ).
@@ -60,3 +60,4 @@ CLASS zcprx_cl_job_outbound IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+

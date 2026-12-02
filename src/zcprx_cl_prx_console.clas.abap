@@ -37,11 +37,13 @@ CLASS zcprx_cl_prx_console IMPLEMENTATION.
     TRY.
         out->write( |--- getEvents { lc_code } (roh) ---| ).
         out->write( lo_api->get_event_raw( lc_code ) ).
+        out->write( |--- Aktivitäten { lc_code } (roh) ---| ).
+        out->write( lo_api->get_activities_raw( lc_code ) ).
 
         DATA(ls_order) = lo_api->zcprx_if_praxedo_api~get_order( lc_code ).
         out->write( |--- Mapping ---| ).
         out->write( |Code { ls_order-id }, Status { ls_order-status }, UUID { ls_order-uuid }| ).
-        out->write( |Serviceauftrag { ls_order-service_order } / { ls_order-service_order_item }, abgeschlossen { ls_order-completed_at }| ).
+        out->write( |Serviceauftrag { ls_order-service_order } / { ls_order-service_order_item }, abgeschlossen { zcprx_cl_mapper=>iso_to_display( ls_order-completed_at ) }| ).
         out->write( |{ lines( ls_order-times ) } Zeit(en), { lines( ls_order-materials ) } Material(ien)| ).
         out->write( ls_order-times ).
         out->write( ls_order-materials ).

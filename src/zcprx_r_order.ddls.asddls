@@ -8,6 +8,7 @@ define root view entity ZCPRX_R_Order
   association [0..1] to I_Customer                as _ShipToParty on $projection.ShipToParty = _ShipToParty.Customer
   association [0..1] to I_Equipment               as _Equipment   on $projection.Equipment = _Equipment.Equipment
   association [0..1] to ZCPRX_I_OrderStatusVH as _StatusText  on $projection.Status = _StatusText.Status
+  association [0..1] to ZCPRX_I_OrderRelease  as _Release     on $projection.OrderUUID = _Release.OrderUUID
 {
   key order_uuid            as OrderUUID,
       praxedo_id            as PraxedoId,
@@ -58,6 +59,7 @@ define root view entity ZCPRX_R_Order
       @Semantics.systemDateTime.localInstanceLastChangedAt: true
       local_last_changed_at as LocalLastChangedAt,
 
+      _Release,
       _Time,
       _Material,
       _SoldToParty,

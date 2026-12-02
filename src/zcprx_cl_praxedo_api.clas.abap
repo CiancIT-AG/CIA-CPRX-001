@@ -64,6 +64,12 @@ CLASS zcprx_cl_praxedo_api DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING VALUE(rv_xml) TYPE string
       RAISING   zcprx_cx_error.
 
+    "! Diagnose: rohe SOAP-Antwort von ActivityManager.searchActivitiesByBusinessEvent (Konsole)
+    METHODS get_activities_raw
+      IMPORTING iv_id         TYPE string
+      RETURNING VALUE(rv_xml) TYPE string
+      RAISING   zcprx_cx_error.
+
   PRIVATE SECTION.
     TYPES tt_string TYPE STANDARD TABLE OF string WITH EMPTY KEY.
     TYPES:
@@ -131,6 +137,15 @@ CLASS zcprx_cl_praxedo_api DEFINITION PUBLIC FINAL CREATE PUBLIC.
                 iv_size       TYPE i
       RETURNING VALUE(rv_xml) TYPE string.
 
+    "! Prüft per get*-Operation (Customer/Location/EquipmentManager), ob die ID in Praxedo existiert
+    METHODS entity_exists
+      IMPORTING iv_manager       TYPE string
+                iv_operation     TYPE string
+                iv_request_name  TYPE string
+                iv_id            TYPE string
+      RETURNING VALUE(rv_exists) TYPE abap_bool
+      RAISING   zcprx_cx_error.
+
     METHODS event_exists
       IMPORTING iv_id            TYPE string
       RETURNING VALUE(rv_exists) TYPE abap_bool
@@ -165,7 +180,14 @@ ENDCLASS.
 CLASS zcprx_cl_praxedo_api IMPLEMENTATION.
 
   METHOD zcprx_if_praxedo_api~upsert_customer.
-    " CustomerManager.createCustomers legt an oder aktualisiert (gleiche id)
+    " Nur anlegen, wenn der Kunde in Praxedo noch nicht existiert
+    IF entity_exists( iv_manager      = c_manager-customer
+                      iv_operation    = `getCustomers`
+                      iv_request_name = `requestedCustomers`
+                      iv_id           = is_customer-external_id ) = abap_true.
+      rv_id = is_customer-external_id.
+      RETURN.
+    ENDIF.
     DATA(lv_xml) = |<customers>| &&
                    el( iv_name = `address` iv_value = is_customer-address-street ) &&
                    el( iv_name = `city`    iv_value = is_customer-address-city ) &&
@@ -186,6 +208,14 @@ CLASS zcprx_cl_praxedo_api IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zcprx_if_praxedo_api~upsert_location.
+    " Nur anlegen, wenn der Einsatzort in Praxedo noch nicht existiert
+    IF entity_exists( iv_manager      = c_manager-location
+                      iv_operation    = `getLocations`
+                      iv_request_name = `locationsRequested`
+                      iv_id           = is_location-external_id ) = abap_true.
+      rv_id = is_location-external_id.
+      RETURN.
+    ENDIF.
     DATA(lv_xml) = |<locations>| &&
                    el( iv_name = `address`  iv_value = is_location-address-street ) &&
                    el( iv_name = `city`     iv_value = is_location-address-city ) &&
@@ -204,6 +234,14 @@ CLASS zcprx_cl_praxedo_api IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD zcprx_if_praxedo_api~upsert_equipment.
+    " Nur anlegen, wenn das Equipment in Praxedo noch nicht existiert
+    IF entity_exists( iv_manager      = c_manager-equipment
+                      iv_operation    = `getEquipments`
+                      iv_request_name = `equipmentsRequested`
+                      iv_id           = is_equipment-external_id ) = abap_true.
+      rv_id = is_equipment-external_id.
+      RETURN.
+    ENDIF.
     DATA(lv_xml) = |<equipments>| &&
                    el( iv_name  = `description`
                        iv_value = COND string( WHEN is_equipment-serial_number IS NOT INITIAL
@@ -221,17 +259,60 @@ CLASS zcprx_cl_praxedo_api IMPLEMENTATION.
                            iv_default = is_equipment-external_id ).
   ENDMETHOD.
 
+  METHOD entity_exists.
+    CHECK iv_id IS NOT INITIAL.
+    DATA(lo_xml) = soap( iv_manager   = iv_manager
+                         iv_operation = iv_operation
+                         iv_namespace = c_ns_model
+                         iv_body      = el( iv_name = iv_request_name iv_value = iv_id ) ).
+    " Unbekannte ID: Praxedo liefert keine Entität bzw. einen resultCode <> 0
+    DATA(lv_return)   = lo_xml->find( `return` ).
+    DATA(lt_entities) = lo_xml->children( iv_parent = lv_return iv_name = `entities` ).
+    LOOP AT lt_entities INTO DATA(lv_entity).
+      IF lo_xml->child_value( iv_parent = lv_entity iv_path = `id` ) = iv_id.
+        rv_exists = abap_true.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
   METHOD zcprx_if_praxedo_api~upsert_order.
     DATA(lv_code)  = COND string( WHEN is_order-id IS NOT INITIAL THEN is_order-id ELSE is_order-external_id ).
     DATA(lv_event) = build_event( is_order = is_order iv_code = lv_code ).
 
     " Vorhanden? (auch nach einem Timeout, bei dem die Anlage schon geklappt hat)
     IF event_exists( lv_code ) = abap_true.
-      check_return( io_xml     = soap( iv_manager   = c_manager-event
-                                       iv_operation = `updateEvent`
-                                       iv_namespace = c_ns_event
-                                       iv_body      = |<event>{ lv_event }</event>| )
-                    iv_context = |Einsatz { lv_code } ändern| ).
+      DATA(lo_update) = soap( iv_manager   = c_manager-event
+                              iv_operation = `updateEvent`
+                              iv_namespace = c_ns_event
+                              iv_body      = |<event>{ lv_event }</event>| ).
+      " 122 = Einsatz in Praxedo bereits abgeschlossen/validiert: Änderungen aus SAP sind dann
+      " nicht mehr möglich und auch nicht nötig – das Ergebnis holt FETCH ab
+      IF lo_update->child_value( iv_parent = lo_update->find( `return` ) iv_path = `resultCode` ) = `122`.
+        rv_id = lv_code.
+        RETURN.
+      ENDIF.
+      DATA(lv_update_return) = check_return( io_xml = lo_update iv_context = |Einsatz { lv_code } ändern| ).
+
+      " Praxedo meldet resultCode 0 auch, wenn es die Änderung nicht übernimmt (z. B. je nach
+      " Einsatzstatus) -> Beschreibung zurücklesen und vergleichen
+      DATA(lo_check) = soap( iv_manager   = c_manager-event
+                             iv_operation = `getEvents`
+                             iv_namespace = c_ns_event
+                             iv_body      = el( iv_name = `requestedEvents` iv_value = lv_code ) && event_options( ) ).
+      DATA(lv_entity) = lo_check->find( `entities` ).
+      IF lv_entity <> 0 AND is_order-description IS NOT INITIAL.
+        DATA(lv_now) = lo_check->child_value( iv_parent = lv_entity iv_path = `coreData/description` ).
+        IF lv_now IS INITIAL OR find( val = is_order-description sub = lv_now ) <> 0.
+          DATA(lv_hint) = lo_update->child_value( iv_parent = lv_update_return iv_path = `message` ).
+          zcprx_cx_error=>raise(
+            iv_text      = |Einsatz { lv_code }: Praxedo hat die Änderung nicht übernommen | &&
+                           |(Status { lo_check->child_value( iv_parent = lv_entity iv_path = `status` ) }| &&
+                           |{ COND string( WHEN lv_hint IS NOT INITIAL THEN |, { lv_hint }| ) }), | &&
+                           |Beschreibung in Praxedo: "{ lv_now }"|
+            iv_permanent = abap_true ).
+        ENDIF.
+      ENDIF.
     ELSE.
       lv_code = single_result( io_xml     = soap( iv_manager   = c_manager-event
                                                   iv_operation = `createEvents`
@@ -341,7 +422,7 @@ CLASS zcprx_cl_praxedo_api IMPLEMENTATION.
                                                            iv_first      = lv_first
                                                            iv_size       = lv_size ) ).
           DATA(lv_return) = check_return( io_xml     = lo_xml
-                                          iv_context = |Suche Einsätze ({ lv_date_name } { lv_from_iso } – { lv_to_iso })| ).
+                                          iv_context = |Suche Einsätze ({ lv_date_name } { zcprx_cl_mapper=>to_display( lv_from ) } – { zcprx_cl_mapper=>to_display( lv_to ) })| ).
           DATA(lt_events) = lo_xml->children( iv_parent = lv_return iv_name = `entities` ).
 
           LOOP AT lt_events INTO DATA(lv_event).
@@ -508,6 +589,15 @@ CLASS zcprx_cl_praxedo_api IMPLEMENTATION.
     ENDTRY.
   ENDMETHOD.
 
+  METHOD get_activities_raw.
+    soap( iv_manager   = c_manager-activity
+          iv_operation = `searchActivitiesByBusinessEvent`
+          iv_namespace = c_ns_model
+          iv_body      = |<request>{ el( iv_name = `businessEventIds` iv_value = iv_id ) }</request>| &&
+                         |<batchSize>50</batchSize><firstResultIndex>0</firstResultIndex>| ).
+    rv_xml = mv_last_raw.
+  ENDMETHOD.
+
   METHOD get_event_raw.
     soap( iv_manager   = c_manager-event
           iv_operation = `getEvents`
@@ -522,9 +612,12 @@ CLASS zcprx_cl_praxedo_api IMPLEMENTATION.
     rs_order-uuid   = extract_uuid( io_xml = io_xml iv_node = iv_node iv_key = iv_uuid_key ).
     rs_order-external_id = rs_order-id.
 
-    " Code "<Serviceauftrag>-<Position>" (so vom Adapter vergeben)
+    " Code "<Serviceauftrag>-<Position>" bzw. "<Serviceauftrag>" (so vom Adapter vergeben)
     FIND PCRE `^(\d{1,10})-(\d{1,6})$` IN rs_order-id
          SUBMATCHES rs_order-service_order rs_order-service_order_item.
+    IF sy-subrc <> 0.
+      FIND PCRE `^(\d{10})$` IN rs_order-id SUBMATCHES rs_order-service_order.
+    ENDIF.
 
     DATA(lv_completion) = io_xml->child( iv_parent = iv_node iv_name = `completionData` ).
     CHECK lv_completion > 0.

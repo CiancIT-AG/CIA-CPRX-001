@@ -5,9 +5,33 @@ CLASS ltcl_mapper DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLES
     METHODS from_iso_empty_is_initial FOR TESTING.
     METHODS from_iso_applies_offset   FOR TESTING.
     METHODS from_iso_ignores_fraction FOR TESTING.
+    METHODS display_is_readable       FOR TESTING.
+    METHODS display_empty_is_initial  FOR TESTING.
+    METHODS converts_durations        FOR TESTING.
 ENDCLASS.
 
 CLASS ltcl_mapper IMPLEMENTATION.
+  METHOD converts_durations.
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 90 )
+                                        act = zcprx_cl_mapper=>convert_duration( iv_value = '1.5' iv_from = 'H' iv_to = 'MIN' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( '1.5' )
+                                        act = zcprx_cl_mapper=>convert_duration( iv_value = '1.5' iv_from = 'H' iv_to = 'HR' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( '0.5' )
+                                        act = zcprx_cl_mapper=>convert_duration( iv_value = 30 iv_from = 'MIN' iv_to = 'HR' ) ).
+    cl_abap_unit_assert=>assert_equals( exp = CONV decfloat34( 2 )
+                                        act = zcprx_cl_mapper=>convert_duration( iv_value = 2 iv_from = 'H' iv_to = 'EA' ) ).
+  ENDMETHOD.
+
+  METHOD display_is_readable.
+    " 12:00 UTC liegt in jeder Zeitzone zwischen -11 und +11 Stunden am selben Tag
+    DATA(lv_text) = zcprx_cl_mapper=>iso_to_display( `2026-11-24T12:00:00Z` ).
+    cl_abap_unit_assert=>assert_char_cp( exp = `24.11.2026 *:00:00 *` act = lv_text ).
+  ENDMETHOD.
+
+  METHOD display_empty_is_initial.
+    cl_abap_unit_assert=>assert_initial( zcprx_cl_mapper=>to_display( VALUE utclong( ) ) ).
+  ENDMETHOD.
+
   METHOD to_iso_appends_utc_marker.
     cl_abap_unit_assert=>assert_equals(
       exp = `2026-11-24T10:15:30Z`

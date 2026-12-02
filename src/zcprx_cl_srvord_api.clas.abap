@@ -13,6 +13,12 @@ CLASS zcprx_cl_srvord_api DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING iv_value        TYPE utclong
       RETURNING VALUE(rv_value) TYPE string.
 
+    "! Lesbarer Fehlertext aus einer OData-V2-Fehlerantwort: die fachlichen Meldungen
+    "! aus innererror/errordetails, sonst error/message, sonst der Anfang der Antwort
+    CLASS-METHODS odata_error_text
+      IMPORTING iv_response    TYPE string
+      RETURNING VALUE(rv_text) TYPE string.
+
   PRIVATE SECTION.
     " ---- OData-V2-Strukturen (Feldnamen = JSON-Namen, case-insensitive)
     " HINWEIS: Feld-/Navigationsnamen gegen das EDMX im Business
@@ -46,6 +52,7 @@ CLASS zcprx_cl_srvord_api DEFINITION PUBLIC FINAL CREATE PUBLIC.
         shiptoparty                   TYPE string,
         requestedservicestartdatetime TYPE string,
         requestedserviceenddatetime   TYPE string,
+        serviceorderisreleased        TYPE string,
         to_item                       TYPE ty_v2_items,
         to_referenceobject            TYPE ty_v2_refobjs,
       END OF ty_v2_so,
@@ -114,7 +121,9 @@ CLASS zcprx_cl_srvord_api IMPLEMENTATION.
                                 sold_to_party = ls_resp-d-soldtoparty
                                 ship_to_party = ls_resp-d-shiptoparty
                                 planned_start = parse_v2_date( ls_resp-d-requestedservicestartdatetime )
-                                planned_end   = parse_v2_date( ls_resp-d-requestedserviceenddatetime ) ).
+                                planned_end   = parse_v2_date( ls_resp-d-requestedserviceenddatetime )
+                                is_released   = xsdbool( ls_resp-d-serviceorderisreleased = 'X'
+                                                      OR to_lower( ls_resp-d-serviceorderisreleased ) = `true` ) ).
 
     " Hauptreferenzobjekt = Equipment
     LOOP AT ls_resp-d-to_referenceobject-results INTO DATA(ls_ref) WHERE servicereferenceequipment IS NOT INITIAL.
@@ -158,6 +167,55 @@ CLASS zcprx_cl_srvord_api IMPLEMENTATION.
     rt_ids = VALUE #( FOR r IN ls_resp-d-results ( CONV #( r-serviceorder ) ) ).
   ENDMETHOD.
 
+  METHOD odata_error_text.
+    TYPES: BEGIN OF ty_detail,
+             code     TYPE string,
+             message  TYPE string,
+             severity TYPE string,
+           END OF ty_detail,
+           BEGIN OF ty_message,
+             value TYPE string,
+           END OF ty_message,
+           BEGIN OF ty_inner,
+             errordetails TYPE STANDARD TABLE OF ty_detail WITH EMPTY KEY,
+           END OF ty_inner,
+           BEGIN OF ty_error,
+             code       TYPE string,
+             message    TYPE ty_message,
+             innererror TYPE ty_inner,
+           END OF ty_error,
+           BEGIN OF ty_body,
+             error TYPE ty_error,
+           END OF ty_body.
+    DATA ls_body TYPE ty_body.
+    DATA lt_text TYPE string_table.
+
+    TRY.
+        /ui2/cl_json=>deserialize( EXPORTING json = iv_response CHANGING data = ls_body ).
+      CATCH cx_root.
+        CLEAR ls_body.
+    ENDTRY.
+
+    " Fachliche Meldungen (Fehler zuerst), ohne die technische Sammelmeldung des Gateways
+    LOOP AT ls_body-error-innererror-errordetails INTO DATA(ls_detail)
+         WHERE message IS NOT INITIAL AND code NP '/IWBEP/*'.
+      IF to_lower( ls_detail-severity ) = `error` AND NOT line_exists( lt_text[ table_line = ls_detail-message ] ).
+        INSERT ls_detail-message INTO lt_text INDEX 1.
+      ELSEIF NOT line_exists( lt_text[ table_line = ls_detail-message ] ).
+        APPEND ls_detail-message TO lt_text.
+      ENDIF.
+    ENDLOOP.
+    IF lt_text IS INITIAL AND ls_body-error-message-value IS NOT INITIAL AND ls_body-error-message-value <> `MESSAGE`.
+      APPEND ls_body-error-message-value TO lt_text.
+    ENDIF.
+
+    IF lt_text IS NOT INITIAL.
+      rv_text = concat_lines_of( table = lt_text sep = ` | ` ).
+    ELSE.
+      rv_text = substring( val = iv_response len = nmin( val1 = strlen( iv_response ) val2 = 160 ) ).
+    ENDIF.
+  ENDMETHOD.
+
   METHOD zcprx_if_srvord_api~create_confirmation.
     DATA ls_resp TYPE ty_v2_conf_resp.
     DATA(lv_base) = zcprx_cl_config=>get( zcprx_cl_config=>c_param-conf_api_path ).
@@ -189,7 +247,7 @@ CLASS zcprx_cl_srvord_api IMPLEMENTATION.
 
         IF ls_status-code <> 201 AND ls_status-code <> 200.
           zcprx_cx_error=>raise(
-            iv_text      = |Servicebestätigung: HTTP { ls_status-code } { substring( val = lv_json len = nmin( val1 = strlen( lv_json ) val2 = 160 ) ) }|
+            iv_text      = |Servicebestätigung (HTTP { ls_status-code }): { odata_error_text( lv_json ) }|
             iv_permanent = zcprx_cx_error=>is_permanent_http( ls_status-code ) ).
         ENDIF.
 
@@ -246,7 +304,7 @@ CLASS zcprx_cl_srvord_api IMPLEMENTATION.
 
         IF ls_status-code <> 201 AND ls_status-code <> 200.
           zcprx_cx_error=>raise(
-            iv_text      = |Anlage { iv_file_name }: HTTP { ls_status-code } { substring( val = lv_text len = nmin( val1 = strlen( lv_text ) val2 = 160 ) ) }|
+            iv_text      = |Anlage { iv_file_name } (HTTP { ls_status-code }): { odata_error_text( lv_text ) }|
             iv_permanent = zcprx_cx_error=>is_permanent_http( ls_status-code ) ).
         ENDIF.
 
@@ -277,6 +335,8 @@ CLASS zcprx_cl_srvord_api IMPLEMENTATION.
                |,"QuantityUnit":"{ json_escape( i-unit ) }"| &&
                COND string( WHEN i-item_category IS NOT INITIAL
                             THEN |,"ServiceConfirmationItemCategory":"{ i-item_category }"| ) &&
+               COND string( WHEN i-employee IS NOT INITIAL
+                            THEN |,"ExecutingServiceEmployee":"{ i-employee }"| ) &&
                COND string( WHEN i-start_at IS NOT INITIAL
                             THEN |,"ActualServiceStartDateTime":"{ to_v2_date( i-start_at ) }"| ) &&
                COND string( WHEN i-end_at IS NOT INITIAL
@@ -307,7 +367,7 @@ CLASS zcprx_cl_srvord_api IMPLEMENTATION.
     ENDTRY.
     IF ls_status-code >= 300.
       zcprx_cx_error=>raise(
-        iv_text      = |SAP-API HTTP { ls_status-code }: { substring( val = rv_json len = nmin( val1 = strlen( rv_json ) val2 = 160 ) ) }|
+        iv_text      = |SAP-API (HTTP { ls_status-code }): { odata_error_text( rv_json ) }|
         iv_permanent = zcprx_cx_error=>is_permanent_http( ls_status-code ) ).
     ENDIF.
   ENDMETHOD.
