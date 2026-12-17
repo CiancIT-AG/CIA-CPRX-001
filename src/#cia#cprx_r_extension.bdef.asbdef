@@ -1,0 +1,58 @@
+managed implementation in class /cia/cprx_bp_r_extension unique;
+strict ( 2 );
+with draft;
+
+define behavior for /CIA/CPRX_R_Extension alias Extension
+persistent table /cia/cprxenh
+draft table /cia/cprxenhd
+lock master total etag LastChangedAt
+authorization master ( global )
+etag master LocalLastChangedAt
+{
+  field ( readonly, numbering : managed ) ExtensionUUID;
+  field ( mandatory ) Area, ClassName;
+  field ( readonly ) CheckStatus, CheckMessage, CheckCriticality,
+                     CreatedBy, CreatedAt, LastChangedBy, LastChangedAt, LocalLastChangedAt;
+
+  create;
+  update;
+  delete;
+
+  // Class name in upper case, show the check result immediately
+  determination prepareEntry on modify { create; field ClassName; }
+  // Active only with a usable class; each class only once per area
+  validation validateEntry on save { create; update; field Area, ClassName, IsActive; }
+  // Check the class again (e.g. after changing the class in ADT)
+  action checkClass result [1] $self;
+  // Check already on input (via side effects from the UI)
+  determine action checkEntry { validation validateEntry; }
+
+  side effects
+  {
+    field ClassName affects field CheckStatus, field CheckMessage;
+    determine action checkEntry executed on field Area, field ClassName, field IsActive affects messages;
+  }
+
+  draft action Edit;
+  draft action Activate optimized;
+  draft action Discard;
+  draft action Resume;
+  draft determine action Prepare { validation validateEntry; }
+
+  mapping for /cia/cprxenh
+  {
+    ExtensionUUID      = extension_uuid;
+    Area               = area;
+    ClassName          = class_name;
+    Sequence           = sequence;
+    IsActive           = is_active;
+    Description        = description;
+    CheckStatus        = check_status;
+    CheckMessage       = check_message;
+    CreatedBy          = created_by;
+    CreatedAt          = created_at;
+    LastChangedBy      = last_changed_by;
+    LastChangedAt      = last_changed_at;
+    LocalLastChangedAt = local_last_changed_at;
+  }
+}

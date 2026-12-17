@@ -1,0 +1,65 @@
+@Metadata.layer: #CUSTOMER
+@UI: {
+  headerInfo: { typeName: 'Extension', typeNamePlural: 'Extensions',
+                title: { value: 'ClassName' }, description: { value: 'Description' } },
+  selectionPresentationVariant: [{ qualifier: 'Tab', text: 'Extensions', selectionVariantQualifier: 'Tab', presentationVariantQualifier: 'Tab' }],
+  selectionVariant: [{ qualifier: 'Tab', text: 'Extensions' }],
+  presentationVariant: [{ sortOrder: [{ by: 'Area', direction: #ASC }, { by: 'Sequence', direction: #ASC }] },
+                        { qualifier: 'Tab', text: 'Extensions', sortOrder: [{ by: 'Area', direction: #ASC }, { by: 'Sequence', direction: #ASC }], visualizations: [{ type: #AS_LINEITEM }] }]
+}
+annotate entity /CIA/CPRX_C_Extension with
+{
+  @UI.facet: [
+    { id: 'General', purpose: #STANDARD, type: #IDENTIFICATION_REFERENCE, label: 'Extension', position: 10 },
+    { id: 'Check',   purpose: #STANDARD, type: #FIELDGROUP_REFERENCE, targetQualifier: 'Check', label: 'Check', position: 20 },
+    { id: 'Admin',   purpose: #STANDARD, type: #FIELDGROUP_REFERENCE, targetQualifier: 'Admin', label: 'Administration', position: 30 } ]
+
+  @UI.hidden: true
+  ExtensionUUID;
+
+  @Consumption.valueHelpDefinition: [{ entity: { name: '/CIA/CPRX_I_ExtAreaVH', element: 'Area' } }]
+  @UI: { lineItem:       [{ position: 10, importance: #HIGH },
+                          { type: #FOR_ACTION, dataAction: 'checkClass', label: 'Check Class' }],
+         identification: [{ position: 10 },
+                          { type: #FOR_ACTION, dataAction: 'checkClass', label: 'Check Class' }],
+         selectionField: [{ position: 10 }] }
+  @EndUserText.label: 'Area'
+  Area;
+  @UI.hidden: true
+  AreaText;
+  @Consumption.valueHelpDefinition: [{ entity: { name: '/CIA/CPRX_I_ExtClassVH', element: 'ClassName' } }]
+  @UI: { lineItem: [{ position: 20, importance: #HIGH }], identification: [{ position: 20 }], selectionField: [{ position: 20 }] }
+  @EndUserText.label: 'Class'
+  ClassName;
+  @UI: { lineItem: [{ position: 30 }], identification: [{ position: 30 }] }
+  @EndUserText.label: 'Sequence'
+  Sequence;
+  @UI: { lineItem: [{ position: 40 }], identification: [{ position: 40 }], selectionField: [{ position: 30 }] }
+  @EndUserText.label: 'Active'
+  IsActive;
+  @UI: { lineItem: [{ position: 50 }], identification: [{ position: 50 }] }
+  @EndUserText.label: 'Description'
+  Description;
+  @UI: { lineItem: [{ position: 60, criticality: 'CheckCriticality' }],
+         fieldGroup: [{ qualifier: 'Check', position: 10, criticality: 'CheckCriticality' }] }
+  @EndUserText.label: 'Check'
+  CheckMessage;
+  @UI.hidden: true
+  CheckStatus;
+  @UI.hidden: true
+  CheckCriticality;
+  @UI: { fieldGroup: [{ qualifier: 'Admin', position: 10 }] }
+  @EndUserText.label: 'Created By'
+  CreatedBy;
+  @UI: { fieldGroup: [{ qualifier: 'Admin', position: 20 }] }
+  @EndUserText.label: 'Created On'
+  CreatedAt;
+  @UI: { fieldGroup: [{ qualifier: 'Admin', position: 30 }] }
+  @EndUserText.label: 'Changed By'
+  LastChangedBy;
+  @UI: { fieldGroup: [{ qualifier: 'Admin', position: 40 }] }
+  @EndUserText.label: 'Changed On'
+  LastChangedAt;
+  @UI.hidden: true
+  LocalLastChangedAt;
+}

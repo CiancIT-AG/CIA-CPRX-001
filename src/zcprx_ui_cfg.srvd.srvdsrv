@@ -1,5 +1,0 @@
-@ObjectModel.leadingEntity.name: 'ZCPRX_R_ConfigAll'
-define service ZCPRX_UI_CFG {
-  expose ZCPRX_R_CONFIGALL as ConfigAll;
-  expose ZCPRX_R_CONFIG as Config;
-}

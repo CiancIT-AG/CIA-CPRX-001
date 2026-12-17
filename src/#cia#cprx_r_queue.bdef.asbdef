@@ -1,0 +1,33 @@
+managed with additional save implementation in class /cia/cprx_bp_r_queue unique;
+strict ( 2 );
+
+define behavior for /CIA/CPRX_R_Queue alias Queue
+persistent table /cia/cprxque
+lock master
+authorization master ( global )
+etag master LocalLastChangedAt
+{
+  field ( readonly ) QueueUUID, ObjectType, ObjectKey, Operation, Status, RetryCount,
+                     MessageText, CreatedAt, StartedAt, NextRetryAt, ProcessedAt,
+                     StatusCriticality, LastChangedAt, LocalLastChangedAt;
+  internal update;   // only for the action retry (IN LOCAL MODE)
+  delete;
+  action ( features : instance ) retry result [1] $self;
+
+  mapping for /cia/cprxque
+  {
+    QueueUUID          = queue_uuid;
+    ObjectType         = object_type;
+    ObjectKey          = object_key;
+    Operation          = operation;
+    Status             = status;
+    RetryCount         = retry_count;
+    MessageText        = message_text;
+    CreatedAt          = created_at;
+    StartedAt          = started_at;
+    NextRetryAt        = next_retry_at;
+    ProcessedAt        = processed_at;
+    LastChangedAt      = last_changed_at;
+    LocalLastChangedAt = local_last_changed_at;
+  }
+}

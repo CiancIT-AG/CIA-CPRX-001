@@ -1,0 +1,36 @@
+@Metadata.layer: #CUSTOMER
+@UI.headerInfo: { typeName: 'Equipment Type', typeNamePlural: 'Equipment Types', title: { value: 'EquipmentType' }, description: { value: 'EquipmentTypeName' } }
+@UI.selectionPresentationVariant: [{ qualifier: 'Tab', text: 'Equipment Types', selectionVariantQualifier: 'Tab', presentationVariantQualifier: 'Tab' }]
+@UI.selectionVariant: [{ qualifier: 'Tab', text: 'Equipment Types' }]
+@UI.presentationVariant: [{ qualifier: 'Tab', text: 'Equipment Types', visualizations: [{ type: #AS_LINEITEM }] }]
+annotate entity /CIA/CPRX_C_EquipmentType with
+{
+  @UI.facet: [{ id: 'EQT', purpose: #STANDARD, type: #IDENTIFICATION_REFERENCE, label: 'Equipment Type', position: 10 }]
+  @UI: { lineItem: [{ position: 10 },
+                    { type: #FOR_ACTION, dataAction: 'loadFromSap',   label: 'Copy from SAP' },
+                    { type: #FOR_ACTION, dataAction: 'sendToPraxedo', label: 'Send to Praxedo' },
+                    { type: #FOR_ACTION, dataAction: 'setActive',      label: 'Activate' },
+                    { type: #FOR_ACTION, dataAction: 'setInactive',    label: 'Deactivate' }],
+         identification: [{ position: 10 }],
+         selectionField: [{ position: 10 }] }
+  @EndUserText.label: 'Equipment Type'
+  EquipmentType;
+  @UI: { lineItem: [{ position: 20 }], identification: [{ position: 20 }] }
+  @EndUserText.label: 'Active'
+  IsActive;
+  @Consumption.valueHelpDefinition: [{ entity: { name: '/CIA/CPRX_I_SyncStatusVH', element: 'Status' } }]
+  @UI: { lineItem: [{ position: 30 }], identification: [{ position: 30 }], selectionField: [{ position: 20 }] }
+  @EndUserText.label: 'Status'
+  Status;
+  @UI: { lineItem: [{ position: 40 }], identification: [{ position: 40 }] }
+  @EndUserText.label: 'Praxedo ID'
+  PraxedoId;
+  @UI: { lineItem: [{ position: 50 }], identification: [{ position: 50 }] }
+  @EndUserText.label: 'Last Sent'
+  LastSentAt;
+  @UI: { lineItem: [{ position: 60 }], identification: [{ position: 60 }] }
+  @EndUserText.label: 'Message'
+  MessageText;
+  @UI.hidden: true
+  LocalLastChangedAt;
+}

@@ -1,0 +1,8 @@
+projection;
+strict ( 2 );
+
+define behavior for /CIA/CPRX_C_Product alias Product
+use etag
+{
+  use action sendToPraxedo;
+}

@@ -1,0 +1,5 @@
+CLASS /cia/cprx_bp_r_order DEFINITION PUBLIC ABSTRACT FINAL FOR BEHAVIOR OF /cia/cprx_r_order.
+ENDCLASS.
+
+CLASS /cia/cprx_bp_r_order IMPLEMENTATION.
+ENDCLASS.

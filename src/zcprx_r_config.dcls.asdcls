@@ -1,5 +1,0 @@
-@MappingRole: true
-define role ZCPRX_R_Config {
-  grant select on ZCPRX_R_Config
-  where ( ) = ASPECT pfcg_auth ( 'S_TABU_NAM', ACTVT = '03', TABLE = 'ZCPRX_R_CONFIG' );
-}

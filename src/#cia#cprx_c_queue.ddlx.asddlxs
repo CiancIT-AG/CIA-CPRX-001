@@ -1,0 +1,51 @@
+@Metadata.layer: #CUSTOMER
+@UI: { headerInfo: { typeName: 'Queue Entry', typeNamePlural: 'Queue', title: { value: 'ObjectKey' }, description: { value: 'Operation' } },
+       selectionPresentationVariant: [{ qualifier: 'Tab', text: 'Queue', selectionVariantQualifier: 'Tab', presentationVariantQualifier: 'Tab' }],
+       selectionVariant: [{ qualifier: 'Tab', text: 'Queue' }],
+       presentationVariant: [{ sortOrder: [{ by: 'CreatedAt', direction: #DESC }] },
+                             { qualifier: 'Tab', text: 'Queue', sortOrder: [{ by: 'CreatedAt', direction: #DESC }], visualizations: [{ type: #AS_LINEITEM }] }] }
+annotate entity /CIA/CPRX_C_Queue with
+{
+  @UI.facet: [{ id: 'Q', purpose: #STANDARD, type: #IDENTIFICATION_REFERENCE, label: 'Queue Entry', position: 10 }]
+  @UI.hidden: true
+  QueueUUID;
+  @UI: { lineItem: [{ position: 10 }, { type: #FOR_ACTION, dataAction: 'retry', label: 'Reprocess' }],
+         identification: [{ position: 10 }, { type: #FOR_ACTION, dataAction: 'retry', label: 'Reprocess' }],
+         selectionField: [{ position: 10 }] }
+  @EndUserText.label: 'Object Type'
+  ObjectType;
+  @UI: { lineItem: [{ position: 20 }], identification: [{ position: 20 }], selectionField: [{ position: 20 }] }
+  @EndUserText.label: 'Object Key'
+  ObjectKey;
+  @UI: { lineItem: [{ position: 30 }], identification: [{ position: 30 }] }
+  @EndUserText.label: 'Operation'
+  Operation;
+  @Consumption.valueHelpDefinition: [{ entity: { name: '/CIA/CPRX_I_QueueStatusVH', element: 'Status' } }]
+  @UI: { lineItem: [{ position: 40, criticality: 'StatusCriticality' }],
+         identification: [{ position: 40, criticality: 'StatusCriticality' }],
+         selectionField: [{ position: 30 }] }
+  @EndUserText.label: 'Status'
+  Status;
+  @UI: { lineItem: [{ position: 50 }], identification: [{ position: 50 }] }
+  @EndUserText.label: 'Attempts'
+  RetryCount;
+  @UI: { lineItem: [{ position: 55 }], identification: [{ position: 55 }] }
+  @EndUserText.label: 'Next Attempt'
+  NextRetryAt;
+  @UI: { identification: [{ position: 75 }] }
+  @EndUserText.label: 'Started'
+  StartedAt;
+  @UI: { lineItem: [{ position: 60 }], identification: [{ position: 60 }] }
+  @EndUserText.label: 'Message'
+  MessageText;
+  @UI: { lineItem: [{ position: 70 }], identification: [{ position: 70 }] }
+  @EndUserText.label: 'Created'
+  CreatedAt;
+  @UI: { lineItem: [{ position: 80 }], identification: [{ position: 80 }] }
+  @EndUserText.label: 'Processed'
+  ProcessedAt;
+  @UI.hidden: true
+  LocalLastChangedAt;
+  @UI.hidden: true
+  StatusCriticality;
+}

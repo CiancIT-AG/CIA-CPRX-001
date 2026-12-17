@@ -1,0 +1,5 @@
+CLASS /cia/cprx_bp_r_queue DEFINITION PUBLIC ABSTRACT FINAL FOR BEHAVIOR OF /cia/cprx_r_queue.
+ENDCLASS.
+
+CLASS /cia/cprx_bp_r_queue IMPLEMENTATION.
+ENDCLASS.

@@ -1,0 +1,25 @@
+@Metadata.layer: #CUSTOMER
+@UI.headerInfo: { typeName: 'Custom Field', typeNamePlural: 'Custom Fields', title: { value: 'FieldKey' } }
+@UI.presentationVariant: [{ sortOrder: [{ by: 'Direction', direction: #DESC }, { by: 'FieldKey', direction: #ASC }] }]
+annotate entity /CIA/CPRX_I_OrderField with
+{
+  @UI.hidden: true
+  OrderUUID;
+  @UI.hidden: true
+  Direction;
+  @UI: { lineItem: [{ position: 10 }] }
+  @EndUserText.label: 'Direction'
+  DirectionText;
+  @UI: { lineItem: [{ position: 20 }] }
+  @EndUserText.label: 'Field'
+  FieldKey;
+  @UI: { lineItem: [{ position: 30 }] }
+  @EndUserText.label: 'Value'
+  FieldValue;
+  @UI: { lineItem: [{ position: 40 }] }
+  @EndUserText.label: 'Target'
+  Target;
+  @UI: { lineItem: [{ position: 50 }] }
+  @EndUserText.label: 'Changed'
+  ChangedAt;
+}

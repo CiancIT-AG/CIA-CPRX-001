@@ -1,0 +1,17 @@
+@EndUserText.label: 'Praxedo Adapter – Administration'
+define service /CIA/CPRX_UI_ADMIN {
+  expose /CIA/CPRX_C_Order          as PraxedoOrder;  // "Order" is reserved
+  expose /CIA/CPRX_C_OrderTime      as OrderTime;
+  expose /CIA/CPRX_C_OrderMaterial  as OrderMaterial;
+  expose /CIA/CPRX_C_Product        as PraxedoProduct;  // otherwise the entity type "ProductType" collides with the field ProductType
+  expose /CIA/CPRX_C_ProductGroup   as ProductGroup;
+  expose /CIA/CPRX_C_EquipmentType  as EquipmentType;
+  expose /CIA/CPRX_C_Queue          as Queue;
+  expose /CIA/CPRX_I_OrderStatusVH  as OrderStatusVH;
+  expose /CIA/CPRX_I_SyncStatusVH   as SyncStatusVH;
+  expose /CIA/CPRX_I_QueueStatusVH  as QueueStatusVH;
+  expose /CIA/CPRX_C_Extension      as Extension;
+  expose /CIA/CPRX_I_OrderField     as OrderField;
+  expose /CIA/CPRX_I_ExtAreaVH      as ExtensionAreaVH;
+  expose /CIA/CPRX_I_ExtClassVH     as ExtensionClassVH;
+}

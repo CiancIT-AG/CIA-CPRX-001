@@ -1,0 +1,157 @@
+@Metadata.layer: #CUSTOMER
+@UI: {
+  headerInfo: { typeName: 'Event', typeNamePlural: 'Events',
+                title: { type: #STANDARD, value: 'ServiceOrder' },
+                description: { type: #STANDARD, value: 'Description' } },
+  selectionPresentationVariant: [{ qualifier: 'Tab', text: 'Events', selectionVariantQualifier: 'Tab', presentationVariantQualifier: 'Tab' }],
+  selectionVariant: [{ qualifier: 'Tab', text: 'Events' }],
+  presentationVariant: [{ sortOrder: [{ by: 'LastChangedAt', direction: #DESC }] },
+                        { qualifier: 'Tab', text: 'Events', sortOrder: [{ by: 'LastChangedAt', direction: #DESC }], visualizations: [{ type: #AS_LINEITEM }] }]
+}
+annotate entity /CIA/CPRX_C_Order with
+{
+  @UI.facet: [
+    { id: 'General',  purpose: #STANDARD, type: #IDENTIFICATION_REFERENCE, label: 'General', position: 10 },
+    { id: 'Sync',     purpose: #STANDARD, type: #FIELDGROUP_REFERENCE, targetQualifier: 'Sync', label: 'Status & Synchronization', position: 20 },
+    { id: 'Report',   purpose: #STANDARD, type: #FIELDGROUP_REFERENCE, targetQualifier: 'Report', label: 'Praxedo Report', position: 25 },
+    { id: 'Times',    purpose: #STANDARD, type: #LINEITEM_REFERENCE, targetElement: '_Time', label: 'Times', position: 30 },
+    { id: 'Material', purpose: #STANDARD, type: #LINEITEM_REFERENCE, targetElement: '_Material', label: 'Materials', position: 40 },
+    { id: 'Fields',   purpose: #STANDARD, type: #LINEITEM_REFERENCE, targetElement: '_Field', label: 'Custom Fields', position: 45 },
+    { id: 'Admin',    purpose: #STANDARD, type: #FIELDGROUP_REFERENCE, targetQualifier: 'Admin', label: 'Administration', position: 50 } ]
+
+  @UI.hidden: true
+  OrderUUID;
+
+  @UI: { lineItem:       [{ position: 10, importance: #HIGH },
+                          { type: #FOR_ACTION, dataAction: 'sendToPraxedo',    label: 'Send to Praxedo' },
+                          { type: #FOR_ACTION, dataAction: 'fetchFromPraxedo', label: 'Fetch from Praxedo' },
+                          { type: #FOR_ACTION, dataAction: 'post',             label: 'Post' },
+                          { type: #FOR_ACTION, dataAction: 'resetError',       label: 'Reset Error' },
+                          { type: #FOR_ACTION, dataAction: 'cancel',           label: 'Cancel' },
+                          { type: #FOR_ACTION, dataAction: 'attachReport',     label: 'Attach Report' }],
+         identification: [{ position: 10 },
+                          { type: #FOR_ACTION, dataAction: 'sendToPraxedo',    label: 'Send to Praxedo' },
+                          { type: #FOR_ACTION, dataAction: 'fetchFromPraxedo', label: 'Fetch from Praxedo' },
+                          { type: #FOR_ACTION, dataAction: 'post',             label: 'Post' },
+                          { type: #FOR_ACTION, dataAction: 'resetError',       label: 'Reset Error' },
+                          { type: #FOR_ACTION, dataAction: 'cancel',           label: 'Cancel' },
+                          { type: #FOR_ACTION, dataAction: 'attachReport',     label: 'Attach Report' }],
+         selectionField: [{ position: 10 }] }
+  @EndUserText.label: 'Service Order'
+  ServiceOrder;
+
+  @UI: { lineItem: [{ position: 20 }], identification: [{ position: 20 }] }
+  @EndUserText.label: 'Item'
+  ServiceOrderItem;
+
+  @UI: { lineItem: [{ position: 30, importance: #HIGH }], identification: [{ position: 30 }] }
+  @EndUserText.label: 'Description'
+  Description;
+
+  @Consumption.valueHelpDefinition: [{ entity: { name: 'I_Customer_VH', element: 'Customer' } }]
+  @UI: { lineItem: [{ position: 40 }], identification: [{ position: 40 }], selectionField: [{ position: 30 }] }
+  @EndUserText.label: 'Sold-To Party'
+  SoldToParty;
+
+  @Consumption.valueHelpDefinition: [{ entity: { name: 'I_Customer_VH', element: 'Customer' } }]
+  @UI: { identification: [{ position: 50 }] }
+  @EndUserText.label: 'Ship-To Party / Location'
+  ShipToParty;
+
+  @Consumption.valueHelpDefinition: [{ entity: { name: 'I_EquipmentStdVH', element: 'Equipment' } }]
+  @UI: { lineItem: [{ position: 50 }], identification: [{ position: 60 }] }
+  @EndUserText.label: 'Equipment'
+  Equipment;
+
+  @UI: { lineItem: [{ position: 60 }], identification: [{ position: 70 }], selectionField: [{ position: 40 }] }
+  @EndUserText.label: 'Technician'
+  Technician;
+
+  @UI: { lineItem: [{ position: 70 }], identification: [{ position: 80 }] }
+  @EndUserText.label: 'Planned Start'
+  PlannedStart;
+
+  @UI: { identification: [{ position: 90 }] }
+  @EndUserText.label: 'Planned End'
+  PlannedEnd;
+
+  @Consumption.valueHelpDefinition: [{ entity: { name: '/CIA/CPRX_I_OrderStatusVH', element: 'Status' } }]
+  @UI: { lineItem: [{ position: 80, importance: #HIGH, criticality: 'StatusCriticality' }],
+         fieldGroup: [{ qualifier: 'Sync', position: 10, criticality: 'StatusCriticality' }],
+         selectionField: [{ position: 20 }] }
+  @EndUserText.label: 'Status'
+  Status;
+
+  @UI: { lineItem: [{ position: 90 }], fieldGroup: [{ qualifier: 'Sync', position: 20 }] }
+  @EndUserText.label: 'Praxedo ID'
+  PraxedoId;
+
+  @UI: { lineItem:   [{ position: 96, criticality: 'ReleaseCriticality', label: 'Release' }],
+         fieldGroup: [{ qualifier: 'Sync', position: 15, criticality: 'ReleaseCriticality' }] }
+  @EndUserText.label: 'Release Warning'
+  ReleaseWarning;
+
+  @UI: { lineItem: [{ position: 95 }], fieldGroup: [{ qualifier: 'Sync', position: 30 }], selectionField: [{ position: 50 }] }
+  @EndUserText.label: 'Praxedo Status'
+  PraxedoStatus;
+
+  @UI: { lineItem:   [{ position: 97, criticality: 'ReportCriticality', label: 'Report' }],
+         fieldGroup: [{ qualifier: 'Report', position: 10, criticality: 'ReportCriticality' }],
+         selectionField: [{ position: 60 }] }
+  @EndUserText.label: 'Report Status'
+  ReportStatus;
+
+  @UI: { fieldGroup: [{ qualifier: 'Report', position: 20 }] }
+  @EndUserText.label: 'Report Attached On'
+  ReportAttachedAt;
+
+  @UI: { fieldGroup: [{ qualifier: 'Report', position: 30 }] }
+  @EndUserText.label: 'Report Message'
+  ReportMessage;
+
+  @UI: { fieldGroup: [{ qualifier: 'Report', position: 40 }] }
+  @EndUserText.label: 'Praxedo UUID'
+  PraxedoUUID;
+
+  @UI.hidden: true
+  ReportCriticality;
+
+  @UI: { lineItem: [{ position: 100 }], fieldGroup: [{ qualifier: 'Sync', position: 40 }] }
+  @EndUserText.label: 'Service Confirmation'
+  ServiceConfirmation;
+
+  @UI: { fieldGroup: [{ qualifier: 'Sync', position: 50 }] }
+  @EndUserText.label: 'Last Transfer'
+  LastSyncAt;
+
+  @UI: { fieldGroup: [{ qualifier: 'Sync', position: 60 }] }
+  @EndUserText.label: 'Last Inbound'
+  LastFetchAt;
+
+  @UI: { fieldGroup: [{ qualifier: 'Sync', position: 70 }] }
+  @EndUserText.label: 'Posted On'
+  PostedAt;
+
+  @UI: { lineItem: [{ position: 110 }], fieldGroup: [{ qualifier: 'Sync', position: 80 }] }
+  @EndUserText.label: 'Message'
+  MessageText;
+
+  @UI.hidden: true
+  SyncRequired;
+
+  @UI: { fieldGroup: [{ qualifier: 'Admin', position: 10 }] }
+  CreatedBy;
+  @UI: { fieldGroup: [{ qualifier: 'Admin', position: 20 }] }
+  CreatedAt;
+  @UI: { fieldGroup: [{ qualifier: 'Admin', position: 30 }] }
+  LastChangedBy;
+  @UI: { fieldGroup: [{ qualifier: 'Admin', position: 40 }] }
+  LastChangedAt;
+  @UI.hidden: true
+  LocalLastChangedAt;
+  @UI.hidden: true
+  StatusCriticality;
+
+  @UI.hidden: true
+  ReleaseCriticality;
+}
